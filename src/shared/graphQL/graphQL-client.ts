@@ -306,8 +306,8 @@ export async function queryArtistMinimal(
  * Get Now Playing View info for the artist.
  */
 export async function queryNpvArtist(
-    artistUri: Spicetify.URI,
-    trackUri: Spicetify.URI,
+    _artistUri: Spicetify.URI,
+    _trackUri: Spicetify.URI,
 ): Promise<unknown> {
     throw new Error('Method not implemented.');
 }

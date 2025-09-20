@@ -1,99 +1,68 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
 import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 import { ModuleRegistry } from '@ag-grid-community/core';
 import { InfiniteRowModelModule } from '@ag-grid-community/infinite-row-model';
 import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import isElectron from 'is-electron';
-import { initSimpleImg } from 'react-simple-img';
-import { toast } from './components';
-import { useTheme } from './hooks';
-import { IsUpdatedDialog } from './is-updated-dialog';
-import { AppRouter } from './router/app-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import '@mantine/core/styles.css';
+import '@mantine/notifications/styles.css';
+import '@mantine/dates/styles.css';
+
+import '/@/shared/styles/global.css';
+
+import '@ag-grid-community/styles/ag-grid.css';
+import 'overlayscrollbars/overlayscrollbars.css';
+
+import '/styles/overlayscrollbars.css';
+import i18n from '/@/i18n/i18n';
+import { useDiscordRpc } from '/@/renderer/features/discord-rpc/use-discord-rpc';
+import { PlayQueueHandlerContext } from '/@/renderer/features/player';
+import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
+import { useHandlePlayQueueAdd } from '/@/renderer/features/player/hooks/use-handle-playqueue-add';
+import { updateSong } from '/@/renderer/features/player/update-remote-song';
+import { getMpvProperties } from '/@/renderer/features/settings/components/playback/mpv-settings';
+import { useServerVersion } from '/@/renderer/hooks/use-server-version';
+import { IsUpdatedDialog } from '/@/renderer/is-updated-dialog';
+import { AppRouter } from '/@/renderer/router/app-router';
 import {
+    PlayerState,
+    useCssSettings,
     useHotkeySettings,
     usePlaybackSettings,
+    usePlayerStore,
+    useQueueControls,
     useRemoteSettings,
     useSettingsStore,
-} from './store/settings.store';
-import './styles/global.scss';
-import { ContextMenuProvider } from '/@/renderer/features/context-menu';
-import { useHandlePlayQueueAdd } from '/@/renderer/features/player/hooks/use-handle-playqueue-add';
-import { PlayQueueHandlerContext } from '/@/renderer/features/player';
-import { getMpvProperties } from '/@/renderer/features/settings/components/playback/mpv-settings';
-import { PlayerState, useCssSettings, usePlayerStore, useQueueControls } from '/@/renderer/store';
-import { FontType, PlaybackType, PlayerStatus, WebAudio } from '/@/renderer/types';
-import '@ag-grid-community/styles/ag-grid.css';
-import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
-import { useDiscordRpc } from '/@/renderer/features/discord-rpc/use-discord-rpc';
-import i18n from '/@/i18n/i18n';
-import { useServerVersion } from '/@/renderer/hooks/use-server-version';
-import { updateSong } from '/@/renderer/features/player/update-remote-song';
+} from '/@/renderer/store';
+import { useAppTheme } from '/@/renderer/themes/use-app-theme';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { setQueue } from '/@/renderer/utils/set-transcoded-queue-data';
+import { toast } from '/@/shared/components/toast/toast';
+import { PlaybackType, PlayerStatus, WebAudio } from '/@/shared/types/types';
 
 ModuleRegistry.registerModules([ClientSideRowModelModule, InfiniteRowModelModule]);
 
-initSimpleImg({ threshold: 0.05 }, true);
-
-const mpvPlayer = isElectron() ? window.electron.mpvPlayer : null;
-const ipc = isElectron() ? window.electron.ipc : null;
-const remote = isElectron() ? window.electron.remote : null;
-const utils = isElectron() ? window.electron.utils : null;
+const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
+const ipc = isElectron() ? window.api.ipc : null;
+const remote = isElectron() ? window.api.remote : null;
+const utils = isElectron() ? window.api.utils : null;
 
 export const App = () => {
-    const theme = useTheme();
-    const accent = useSettingsStore((store) => store.general.accent);
+    const { mode, theme } = useAppTheme();
     const language = useSettingsStore((store) => store.general.language);
-    const nativeImageAspect = useSettingsStore((store) => store.general.nativeAspectRatio);
-    const { builtIn, custom, system, type } = useSettingsStore((state) => state.font);
-    const { enabled, content } = useCssSettings();
+
+    const { content, enabled } = useCssSettings();
     const { type: playbackType } = usePlaybackSettings();
     const { bindings } = useHotkeySettings();
     const handlePlayQueueAdd = useHandlePlayQueueAdd();
     const { clearQueue, restoreQueue } = useQueueControls();
     const remoteSettings = useRemoteSettings();
-    const textStyleRef = useRef<HTMLStyleElement>();
-    const cssRef = useRef<HTMLStyleElement>();
+    const cssRef = useRef<HTMLStyleElement | null>(null);
     useDiscordRpc();
     useServerVersion();
-    usePlayerStore.getState().actions.modsInit();
 
     const [webAudio, setWebAudio] = useState<WebAudio>();
-
-    useEffect(() => {
-        if (type === FontType.SYSTEM && system) {
-            const root = document.documentElement;
-            root.style.setProperty('--content-font-family', 'dynamic-font');
-
-            if (!textStyleRef.current) {
-                textStyleRef.current = document.createElement('style');
-                document.body.appendChild(textStyleRef.current);
-            }
-
-            textStyleRef.current.textContent = `
-            @font-face {
-                font-family: "dynamic-font";
-                src: local("${system}");
-            }`;
-        } else if (type === FontType.CUSTOM && custom) {
-            const root = document.documentElement;
-            root.style.setProperty('--content-font-family', 'dynamic-font');
-
-            if (!textStyleRef.current) {
-                textStyleRef.current = document.createElement('style');
-                document.body.appendChild(textStyleRef.current);
-            }
-
-            textStyleRef.current.textContent = `
-            @font-face {
-                font-family: "dynamic-font";
-                src: url("feishin://${custom}");
-            }`;
-        } else {
-            const root = document.documentElement;
-            root.style.setProperty('--content-font-family', builtIn);
-        }
-    }, [builtIn, custom, system, type]);
 
     useEffect(() => {
         if (enabled && content) {
@@ -114,16 +83,6 @@ export const App = () => {
 
         return () => {};
     }, [content, enabled]);
-
-    useEffect(() => {
-        const root = document.documentElement;
-        root.style.setProperty('--primary-color', accent);
-    }, [accent]);
-
-    useEffect(() => {
-        const root = document.documentElement;
-        root.style.setProperty('--image-fit', nativeImageAspect ? 'contain' : 'cover');
-    }, [nativeImageAspect]);
 
     const providerValue = useMemo(() => {
         return { handlePlayQueueAdd };
@@ -230,66 +189,12 @@ export const App = () => {
     }, [language]);
 
     return (
-        <MantineProvider
-            withGlobalStyles
-            withNormalizeCSS
-            theme={{
-                colorScheme: theme as 'light' | 'dark',
-                components: {
-                    Modal: {
-                        styles: {
-                            body: { background: 'var(--modal-bg)', padding: '1rem !important' },
-                            close: { marginRight: '0.5rem' },
-                            content: { borderRadius: '5px' },
-                            header: {
-                                background: 'var(--modal-header-bg)',
-                                paddingBottom: '1rem',
-                            },
-                            title: { fontSize: 'medium', fontWeight: 500 },
-                        },
-                    },
-                },
-                defaultRadius: 'xs',
-                dir: 'ltr',
-                focusRing: 'auto',
-                focusRingStyles: {
-                    inputStyles: () => ({
-                        border: '1px solid var(--primary-color)',
-                    }),
-                    resetStyles: () => ({ outline: 'none' }),
-                    styles: () => ({
-                        outline: '1px solid var(--primary-color)',
-                        outlineOffset: '-1px',
-                    }),
-                },
-                fontFamily: 'var(--content-font-family)',
-                fontSizes: {
-                    lg: '1.1rem',
-                    md: '1rem',
-                    sm: '0.9rem',
-                    xl: '1.5rem',
-                    xs: '0.8rem',
-                },
-                headings: {
-                    fontFamily: 'var(--content-font-family)',
-                    fontWeight: 700,
-                },
-                other: {},
-                spacing: {
-                    lg: '2rem',
-                    md: '1rem',
-                    sm: '0.5rem',
-                    xl: '4rem',
-                    xs: '0rem',
-                },
-            }}
-        >
+        <MantineProvider defaultColorScheme={mode as 'dark' | 'light'} theme={theme}>
+            <Notifications containerWidth="300px" position="bottom-center" zIndex={50000} />
             <PlayQueueHandlerContext.Provider value={providerValue}>
-                <ContextMenuProvider>
-                    <WebAudioContext.Provider value={webAudioProvider}>
-                        <AppRouter />
-                    </WebAudioContext.Provider>{' '}
-                </ContextMenuProvider>
+                <WebAudioContext.Provider value={webAudioProvider}>
+                    <AppRouter />
+                </WebAudioContext.Provider>
             </PlayQueueHandlerContext.Provider>
             <IsUpdatedDialog />
         </MantineProvider>

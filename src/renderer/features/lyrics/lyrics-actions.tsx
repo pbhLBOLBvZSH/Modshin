@@ -1,9 +1,6 @@
-import { Box, Center, Group, Select, SelectItem } from '@mantine/core';
 import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
-import { RiAddFill, RiSubtractFill } from 'react-icons/ri';
-import { LyricsOverride } from '/@/renderer/api/types';
-import { Button, NumberInput, Tooltip } from '/@/renderer/components';
+
 import { openLyricSearchModal } from '/@/renderer/features/lyrics/components/lyrics-search-form';
 import {
     useCurrentSong,
@@ -11,15 +8,23 @@ import {
     useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { Button } from '/@/shared/components/button/button';
+import { Center } from '/@/shared/components/center/center';
+import { Group } from '/@/shared/components/group/group';
+import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { Select } from '/@/shared/components/select/select';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+import { LyricsOverride } from '/@/shared/types/domain-types';
 
 interface LyricsActionsProps {
     index: number;
-    languages: SelectItem[];
+    languages: { label: string; value: string }[];
 
     onRemoveLyric: () => void;
     onResetLyric: () => void;
     onSearchOverride: (params: LyricsOverride) => void;
-    onTranslateLyric: () => void;
+    onTranslateLyric?: () => void;
     setIndex: (idx: number) => void;
 }
 
@@ -37,11 +42,11 @@ export const LyricsActions = ({
     const { setSettings } = useSettingsStoreActions();
     const { delayMs, sources } = useLyricsSettings();
 
-    const handleLyricOffset = (e: number) => {
+    const handleLyricOffset = (e: number | string) => {
         setSettings({
             lyrics: {
                 ...useSettingsStore.getState().lyrics,
-                delayMs: e,
+                delayMs: Number(e),
             },
         });
     };
@@ -50,25 +55,23 @@ export const LyricsActions = ({
     const isDesktop = isElectron();
 
     return (
-        <Box style={{ position: 'relative', width: '100%' }}>
+        <div style={{ position: 'relative', width: '100%' }}>
             {languages.length > 1 && (
                 <Center>
                     <Select
                         clearable={false}
                         data={languages}
+                        onChange={(value) => setIndex(parseInt(value!, 10))}
                         style={{ bottom: 30, position: 'absolute' }}
                         value={index.toString()}
-                        onChange={(value) => setIndex(parseInt(value!, 10))}
                     />
                 </Center>
             )}
 
-            <Group position="center">
+            <Group justify="center">
                 {isDesktop && sources.length ? (
                     <Button
-                        uppercase
                         disabled={isActionsDisabled}
-                        variant="subtle"
                         onClick={() =>
                             openLyricSearchModal({
                                 artist: currentSong?.artistName,
@@ -76,73 +79,73 @@ export const LyricsActions = ({
                                 onSearchOverride,
                             })
                         }
+                        uppercase
+                        variant="subtle"
                     >
                         {t('common.search', { postProcess: 'titleCase' })}
                     </Button>
                 ) : null}
-                <Button
+                <ActionIcon
                     aria-label="Decrease lyric offset"
-                    variant="subtle"
+                    icon="minus"
                     onClick={() => handleLyricOffset(delayMs - 50)}
-                >
-                    <RiSubtractFill />
-                </Button>
+                    variant="subtle"
+                />
                 <Tooltip
                     label={t('setting.lyricOffset', { postProcess: 'sentenceCase' })}
                     openDelay={500}
                 >
                     <NumberInput
                         aria-label="Lyric offset"
+                        onChange={handleLyricOffset}
                         styles={{ input: { textAlign: 'center' } }}
                         value={delayMs || 0}
                         width={55}
-                        onChange={handleLyricOffset}
                     />
                 </Tooltip>
-                <Button
+                <ActionIcon
                     aria-label="Increase lyric offset"
-                    variant="subtle"
+                    icon="plus"
                     onClick={() => handleLyricOffset(delayMs + 50)}
-                >
-                    <RiAddFill />
-                </Button>
+                    variant="subtle"
+                />
                 {isDesktop && sources.length ? (
                     <Button
-                        uppercase
                         disabled={isActionsDisabled}
-                        variant="subtle"
                         onClick={onResetLyric}
+                        uppercase
+                        variant="subtle"
                     >
                         {t('common.reset', { postProcess: 'sentenceCase' })}
                     </Button>
                 ) : null}
             </Group>
 
-            <Box style={{ position: 'absolute', right: 0, top: 0 }}>
+            <div style={{ position: 'absolute', right: 0, top: 0 }}>
                 {isDesktop && sources.length ? (
                     <Button
-                        uppercase
                         disabled={isActionsDisabled}
-                        variant="subtle"
                         onClick={onRemoveLyric}
+                        uppercase
+                        variant="subtle"
                     >
                         {t('common.clear', { postProcess: 'sentenceCase' })}
                     </Button>
                 ) : null}
-            </Box>
+            </div>
 
-            <Box style={{ position: 'absolute', right: 0, top: -50 }}>
-                {isDesktop && sources.length ? (
+            <div style={{ position: 'absolute', right: 0, top: -50 }}>
+                {isDesktop && sources.length && onTranslateLyric ? (
                     <Button
-                        uppercase
                         disabled={isActionsDisabled}
-                        variant="subtle"
                         onClick={onTranslateLyric}
+                        uppercase
+                        variant="subtle"
                     >
                         {t('common.translation', { postProcess: 'sentenceCase' })}
                     </Button>
                 ) : null}
-            </Box>
-        </Box>
+            </div>
+        </div>
     );
 };

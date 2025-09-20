@@ -1,0 +1,161 @@
+.lyric-line {
+    padding: 0 1rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--theme-colors-foreground);
+    word-break: normal;
+    opacity: 0.5;
+    transition:
+        opacity 0.3s ease-in-out,
+        transform 0.3s ease-in-out;
+}
+
+.lyric-line:global(.active) {
+    opacity: 1 !important;
+}
+
+.lyric-line:global(.unsynchronized) {
+    opacity: 1;
+}
+
+.lyric-line:global(.synchronized) {
+    cursor: pointer;
+}
+
+/* Karaoke fill (active line gets progressive color via JS-updated --karaoke-progress [0-100]) */
+:global(.with-karaoke) .lyric-line:global(.active) {
+    position: relative;
+    color: transparent;
+    background: linear-gradient(90deg, var(--theme-colors-accent) 0%, var(--theme-colors-accent) var(--karaoke-progress, 0%), var(--theme-colors-foreground) var(--karaoke-progress, 0%));
+    background-clip: text;
+    transition: background-position 0.1s linear;
+}
+
+/* Per-character animation support */
+.per-char .line-wrapper {
+    display: inline-block;
+}
+
+.per-char .char {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(0.8em) scale(.9);
+    animation: lyric-char-in .6s cubic-bezier(.16,.8,.3,1) forwards;
+    animation-delay: calc(var(--char-index) * 9ms);
+}
+
+/* When active line, restart animations (force reflow via animation-name swap) */
+.active.per-char .char {
+    animation-name: lyric-char-in;
+}
+ 
+@keyframes lyric-char-in {
+    0% {
+        opacity: 0;
+        transform: translateY(0.8em) scale(.9);
+    }
+
+    60% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Respect reduced motion: disable complex animations */
+@media (prefers-reduced-motion: reduce) {
+    :global(.with-animations) .lyric-line,
+    .per-char .char {
+        transform: none !important;
+        transition: none !important;
+        animation: none !important;
+    }
+
+    :global(.with-karaoke) .lyric-line:global(.active) {
+        color: var(--theme-colors-foreground);
+        background: none;
+    }
+}
+
+/* Halo glow + active transform */
+:global(.with-animations) .lyric-line:global(.active) {
+    --glow-progress: var(--karaoke-progress, 100%);
+    --glow-factor: var(--glow-factor, 0.85);
+
+    /* Extreme multi-layer bloom (base stack). Intentionally large radii & many layers for a volumetric aura look. */
+    text-shadow:
+        0 0 calc(0.20rem + (var(--glow-factor) * 0.50rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(80% * var(--glow-factor))),
+        0 0 calc(0.60rem + (var(--glow-factor) * 1.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(65% * var(--glow-factor))),
+        0 0 calc(1.40rem + (var(--glow-factor) * 2.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(50% * var(--glow-factor))),
+        0 0 calc(2.80rem + (var(--glow-factor) * 3.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(36% * var(--glow-factor))),
+        0 0 calc(4.40rem + (var(--glow-factor) * 5.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(28% * var(--glow-factor))),
+        0 0 calc(6.20rem + (var(--glow-factor) * 7.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(20% * var(--glow-factor))),
+        0 0 calc(8.20rem + (var(--glow-factor) * 9.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(14% * var(--glow-factor))),
+        0 0 calc(10.40rem + (var(--glow-factor) * 11.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(10% * var(--glow-factor))),
+        0 0 calc(13.00rem + (var(--glow-factor) * 14.60rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(7% * var(--glow-factor))),
+        0 0 calc(16.00rem + (var(--glow-factor) * 18.00rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(5% * var(--glow-factor)));
+    opacity: 1;
+    transform: translateY(0) scale(1.07);
+    transition: text-shadow 0.18s linear, transform 0.3s ease, opacity 0.3s ease;
+}
+
+/* Propagate halo glow to per-character wrapped spans (text-shadow not inherited when chars are separate elements) */
+:global(.with-animations) .lyric-line.per-char:global(.active) .char {
+    /* Per-character bloom stack mirrors base but with slightly stronger inner alpha for clarity of separated glyphs. */
+    text-shadow:
+        0 0 calc(0.20rem + (var(--glow-factor) * 0.50rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(88% * var(--glow-factor))),
+        0 0 calc(0.60rem + (var(--glow-factor) * 1.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(70% * var(--glow-factor))),
+        0 0 calc(1.40rem + (var(--glow-factor) * 2.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(54% * var(--glow-factor))),
+        0 0 calc(2.80rem + (var(--glow-factor) * 3.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(40% * var(--glow-factor))),
+        0 0 calc(4.40rem + (var(--glow-factor) * 5.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(30% * var(--glow-factor))),
+        0 0 calc(6.20rem + (var(--glow-factor) * 7.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(22% * var(--glow-factor))),
+        0 0 calc(8.20rem + (var(--glow-factor) * 9.40rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(16% * var(--glow-factor))),
+        0 0 calc(10.40rem + (var(--glow-factor) * 11.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(11% * var(--glow-factor))),
+        0 0 calc(13.00rem + (var(--glow-factor) * 14.60rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(8% * var(--glow-factor))),
+        0 0 calc(16.00rem + (var(--glow-factor) * 18.00rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(6% * var(--glow-factor)));
+    transition: text-shadow 0.2s linear;
+}
+
+/* Universal subtle slide/scale for non per-char lines */
+:global(.with-animations) .lyric-line:not(.active) {
+    opacity: 0.45;
+    transform: translateY(0.4rem) scale(.94);
+}
+
+/* High-specificity forced glow (fallback override) */
+.synchronized-lyrics.with-animations .lyric-line.active:not(.per-char) {
+    /* High-specificity override version of extreme bloom (slightly higher inner alpha + !important). */
+    text-shadow:
+        0 0 calc(0.22rem + (var(--glow-factor) * 0.55rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(88% * var(--glow-factor))),
+        0 0 calc(0.70rem + (var(--glow-factor) * 1.30rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(72% * var(--glow-factor))),
+        0 0 calc(1.60rem + (var(--glow-factor) * 2.60rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(56% * var(--glow-factor))),
+        0 0 calc(3.10rem + (var(--glow-factor) * 4.10rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(42% * var(--glow-factor))),
+        0 0 calc(4.90rem + (var(--glow-factor) * 5.90rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(32% * var(--glow-factor))),
+        0 0 calc(7.00rem + (var(--glow-factor) * 7.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(24% * var(--glow-factor))),
+        0 0 calc(9.40rem + (var(--glow-factor) * 10.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(18% * var(--glow-factor))),
+        0 0 calc(12.10rem + (var(--glow-factor) * 13.10rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(12% * var(--glow-factor))),
+        0 0 calc(15.20rem + (var(--glow-factor) * 16.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(8% * var(--glow-factor))),
+        0 0 calc(18.60rem + (var(--glow-factor) * 21.00rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(6% * var(--glow-factor))) !important;
+    opacity: 1 !important;
+}
+
+.synchronized-lyrics.with-animations .lyric-line.per-char.active .char {
+    /* High-specificity per-char variant with boosted clarity & extended bloom radius. */
+    text-shadow:
+        0 0 calc(0.22rem + (var(--glow-factor) * 0.55rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(92% * var(--glow-factor))),
+        0 0 calc(0.70rem + (var(--glow-factor) * 1.30rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(74% * var(--glow-factor))),
+        0 0 calc(1.60rem + (var(--glow-factor) * 2.60rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(58% * var(--glow-factor))),
+        0 0 calc(3.10rem + (var(--glow-factor) * 4.10rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(44% * var(--glow-factor))),
+        0 0 calc(4.90rem + (var(--glow-factor) * 5.90rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(34% * var(--glow-factor))),
+        0 0 calc(7.00rem + (var(--glow-factor) * 7.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(26% * var(--glow-factor))),
+        0 0 calc(9.40rem + (var(--glow-factor) * 10.20rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(20% * var(--glow-factor))),
+        0 0 calc(12.10rem + (var(--glow-factor) * 13.10rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(14% * var(--glow-factor))),
+        0 0 calc(15.20rem + (var(--glow-factor) * 16.80rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(9% * var(--glow-factor))),
+        0 0 calc(18.60rem + (var(--glow-factor) * 21.00rem)) rgb(var(--theme-colors-accent-rgb, 53 116 252) / calc(6% * var(--glow-factor))) !important;
+    opacity: 1 !important;
+}
+
+

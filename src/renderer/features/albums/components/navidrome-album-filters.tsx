@@ -1,18 +1,28 @@
-import { ChangeEvent, useMemo, useState } from 'react';
-import { Divider, Group, Stack } from '@mantine/core';
-import { NumberInput, Switch, Text, Select, SpinnerIcon } from '/@/renderer/components';
-import { AlbumListFilter, useListStoreActions, useListStoreByKey } from '/@/renderer/store';
 import debounce from 'lodash/debounce';
-import { useGenreList } from '/@/renderer/features/genres';
+import { ChangeEvent, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { SelectWithInvalidData } from '/@/renderer/components/select-with-invalid-data';
 import { useAlbumArtistList } from '/@/renderer/features/artists/queries/album-artist-list-query';
+import { useGenreList } from '/@/renderer/features/genres';
+import { useTagList } from '/@/renderer/features/tag/queries/use-tag-list';
+import { AlbumListFilter, useListStoreActions, useListStoreByKey } from '/@/renderer/store';
+import { NDSongQueryFields } from '/@/shared/api/navidrome.types';
+import { Divider } from '/@/shared/components/divider/divider';
+import { Group } from '/@/shared/components/group/group';
+import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { SpinnerIcon } from '/@/shared/components/spinner/spinner';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Switch } from '/@/shared/components/switch/switch';
+import { Text } from '/@/shared/components/text/text';
+import { YesNoSelect } from '/@/shared/components/yes-no-select/yes-no-select';
 import {
     AlbumArtistListSort,
     AlbumListQuery,
     GenreListSort,
     LibraryItem,
     SortOrder,
-} from '/@/renderer/api/types';
-import { useTranslation } from 'react-i18next';
+} from '/@/shared/types/domain-types';
 
 interface NavidromeAlbumFiltersProps {
     customFilters?: Partial<AlbumListFilter>;
@@ -24,8 +34,8 @@ interface NavidromeAlbumFiltersProps {
 
 export const NavidromeAlbumFilters = ({
     customFilters,
-    onFilterChange,
     disableArtistFilter,
+    onFilterChange,
     pageKey,
     serverId,
 }: NavidromeAlbumFiltersProps) => {
@@ -34,6 +44,10 @@ export const NavidromeAlbumFilters = ({
     const { setFilter } = useListStoreActions();
 
     const genreListQuery = useGenreList({
+        options: {
+            cacheTime: 1000 * 60 * 2,
+            staleTime: 1000 * 60 * 1,
+        },
         query: {
             sortBy: GenreListSort.NAME,
             sortOrder: SortOrder.ASC,
@@ -50,7 +64,7 @@ export const NavidromeAlbumFilters = ({
         }));
     }, [genreListQuery.data]);
 
-    const handleGenresFilter = debounce((e: string | null) => {
+    const handleGenresFilter = debounce((e: null | string) => {
         const updatedFilters = setFilter({
             customFilters,
             data: {
@@ -62,6 +76,52 @@ export const NavidromeAlbumFilters = ({
         }) as AlbumListFilter;
         onFilterChange(updatedFilters);
     }, 250);
+
+    const tagsQuery = useTagList({
+        options: {
+            cacheTime: 1000 * 60 * 2,
+            staleTime: 1000 * 60 * 1,
+        },
+        query: {
+            type: LibraryItem.ALBUM,
+        },
+        serverId,
+    });
+
+    const yesNoUndefinedFilters = [
+        {
+            label: t('filter.isFavorited', { postProcess: 'sentenceCase' }),
+            onChange: (favorite?: boolean) => {
+                const updatedFilters = setFilter({
+                    customFilters,
+                    data: {
+                        _custom: filter._custom,
+                        favorite,
+                    },
+                    itemType: LibraryItem.ALBUM,
+                    key: pageKey,
+                }) as AlbumListFilter;
+                onFilterChange(updatedFilters);
+            },
+            value: filter.favorite,
+        },
+        {
+            label: t('filter.isCompilation', { postProcess: 'sentenceCase' }),
+            onChange: (compilation?: boolean) => {
+                const updatedFilters = setFilter({
+                    customFilters,
+                    data: {
+                        _custom: filter._custom,
+                        compilation,
+                    },
+                    itemType: LibraryItem.ALBUM,
+                    key: pageKey,
+                }) as AlbumListFilter;
+                onFilterChange(updatedFilters);
+            },
+            value: filter.compilation,
+        },
+    ];
 
     const toggleFilters = [
         {
@@ -84,38 +144,6 @@ export const NavidromeAlbumFilters = ({
                 onFilterChange(updatedFilters);
             },
             value: filter._custom?.navidrome?.has_rating,
-        },
-        {
-            label: t('filter.isFavorited', { postProcess: 'sentenceCase' }),
-            onChange: (e: ChangeEvent<HTMLInputElement>) => {
-                const updatedFilters = setFilter({
-                    customFilters,
-                    data: {
-                        _custom: filter._custom,
-                        favorite: e.currentTarget.checked ? true : undefined,
-                    },
-                    itemType: LibraryItem.ALBUM,
-                    key: pageKey,
-                }) as AlbumListFilter;
-                onFilterChange(updatedFilters);
-            },
-            value: filter.favorite,
-        },
-        {
-            label: t('filter.isCompilation', { postProcess: 'sentenceCase' }),
-            onChange: (e: ChangeEvent<HTMLInputElement>) => {
-                const updatedFilters = setFilter({
-                    customFilters,
-                    data: {
-                        _custom: filter._custom,
-                        compilation: e.currentTarget.checked ? true : undefined,
-                    },
-                    itemType: LibraryItem.ALBUM,
-                    key: pageKey,
-                }) as AlbumListFilter;
-                onFilterChange(updatedFilters);
-            },
-            value: filter.compilation,
         },
         {
             label: t('filter.isRecentlyPlayed', { postProcess: 'sentenceCase' }),
@@ -158,8 +186,6 @@ export const NavidromeAlbumFilters = ({
         onFilterChange(updatedFilters);
     }, 500);
 
-    const [albumArtistSearchTerm, setAlbumArtistSearchTerm] = useState<string>('');
-
     const albumArtistListQuery = useAlbumArtistList({
         options: {
             cacheTime: 1000 * 60 * 2,
@@ -183,7 +209,7 @@ export const NavidromeAlbumFilters = ({
         }));
     }, [albumArtistListQuery?.data?.items]);
 
-    const handleAlbumArtistFilter = (e: string | null) => {
+    const handleAlbumArtistFilter = (e: null | string) => {
         const updatedFilters = setFilter({
             data: {
                 _custom: {
@@ -200,18 +226,37 @@ export const NavidromeAlbumFilters = ({
         onFilterChange(updatedFilters);
     };
 
+    const handleTagFilter = debounce((tag: string, e: null | string) => {
+        const updatedFilters = setFilter({
+            customFilters,
+            data: {
+                _custom: {
+                    ...filter._custom,
+                    navidrome: {
+                        ...filter._custom?.navidrome,
+                        [tag]: e || undefined,
+                    },
+                },
+            },
+            itemType: LibraryItem.SONG,
+            key: pageKey,
+        }) as AlbumListFilter;
+
+        onFilterChange(updatedFilters);
+    }, 250);
+
     return (
         <Stack p="0.8rem">
-            {toggleFilters.map((filter) => (
-                <Group
-                    key={`nd-filter-${filter.label}`}
-                    position="apart"
-                >
+            {yesNoUndefinedFilters.map((filter) => (
+                <Group justify="space-between" key={`nd-filter-${filter.label}`}>
                     <Text>{filter.label}</Text>
-                    <Switch
-                        checked={filter?.value || false}
-                        onChange={filter.onChange}
-                    />
+                    <YesNoSelect onChange={filter.onChange} size="xs" value={filter.value} />
+                </Group>
+            ))}
+            {toggleFilters.map((filter) => (
+                <Group justify="space-between" key={`nd-filter-${filter.label}`}>
+                    <Text>{filter.label}</Text>
+                    <Switch checked={filter?.value || false} onChange={filter.onChange} />
                 </Group>
             ))}
             <Divider my="0.5rem" />
@@ -224,30 +269,48 @@ export const NavidromeAlbumFilters = ({
                     min={0}
                     onChange={(e) => handleYearFilter(e)}
                 />
-                <Select
+                <SelectWithInvalidData
                     clearable
-                    searchable
                     data={genreList}
-                    defaultValue={filter._custom?.navidrome?.genre_id}
+                    defaultValue={filter.genres && filter.genres[0]}
                     label={t('entity.genre', { count: 1, postProcess: 'titleCase' })}
                     onChange={handleGenresFilter}
+                    searchable
                 />
             </Group>
             <Group grow>
-                <Select
+                <SelectWithInvalidData
                     clearable
-                    searchable
                     data={selectableAlbumArtists}
                     defaultValue={filter._custom?.navidrome?.artist_id}
                     disabled={disableArtistFilter}
                     label={t('entity.artist', { count: 1, postProcess: 'titleCase' })}
                     limit={300}
-                    rightSection={albumArtistListQuery.isFetching ? <SpinnerIcon /> : undefined}
-                    searchValue={albumArtistSearchTerm}
                     onChange={handleAlbumArtistFilter}
-                    onSearchChange={setAlbumArtistSearchTerm}
+                    rightSection={albumArtistListQuery.isFetching ? <SpinnerIcon /> : undefined}
+                    searchable
                 />
             </Group>
+            {tagsQuery.data?.enumTags?.length &&
+                tagsQuery.data.enumTags.length > 0 &&
+                tagsQuery.data.enumTags.map((tag) => (
+                    <Group grow key={tag.name}>
+                        <SelectWithInvalidData
+                            clearable
+                            data={tag.options}
+                            defaultValue={
+                                filter._custom?.navidrome?.[tag.name] as string | undefined
+                            }
+                            label={
+                                NDSongQueryFields.find((i) => i.value === tag.name)?.label ||
+                                tag.name
+                            }
+                            onChange={(value) => handleTagFilter(tag.name, value)}
+                            searchable
+                            width={150}
+                        />
+                    </Group>
+                ))}
         </Stack>
     );
 };

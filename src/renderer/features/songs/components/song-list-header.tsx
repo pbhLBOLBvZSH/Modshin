@@ -1,21 +1,26 @@
-import { ChangeEvent, MutableRefObject, useEffect, useRef } from 'react';
 import type { AgGridReact as AgGridReactType } from '@ag-grid-community/react/lib/agGridReact';
-import { Flex, Group, Stack } from '@mantine/core';
+
 import debounce from 'lodash/debounce';
+import { ChangeEvent, MutableRefObject, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LibraryItem, SongListQuery } from '/@/renderer/api/types';
-import { PageHeader, SearchInput } from '/@/renderer/components';
+
+import { PageHeader } from '/@/renderer/components/page-header/page-header';
+import { VirtualInfiniteGridRef } from '/@/renderer/components/virtual-grid';
 import { FilterBar, LibraryHeaderBar } from '/@/renderer/features/shared';
+import { SearchInput } from '/@/renderer/features/shared/components/search-input';
 import { SongListHeaderFilters } from '/@/renderer/features/songs/components/song-list-header-filters';
 import { useContainerQuery } from '/@/renderer/hooks';
+import { useDisplayRefresh } from '/@/renderer/hooks/use-display-refresh';
 import { SongListFilter, useCurrentServer } from '/@/renderer/store';
 import { usePlayButtonBehavior } from '/@/renderer/store/settings.store';
-import { VirtualInfiniteGridRef } from '/@/renderer/components/virtual-grid';
-import { useDisplayRefresh } from '/@/renderer/hooks/use-display-refresh';
+import { Flex } from '/@/shared/components/flex/flex';
+import { Group } from '/@/shared/components/group/group';
+import { Stack } from '/@/shared/components/stack/stack';
+import { LibraryItem, SongListQuery } from '/@/shared/types/domain-types';
 
 interface SongListHeaderProps {
     genreId?: string;
-    gridRef: MutableRefObject<VirtualInfiniteGridRef | null>;
+    gridRef: MutableRefObject<null | VirtualInfiniteGridRef>;
     itemCount?: number;
     tableRef: MutableRefObject<AgGridReactType | null>;
     title?: string;
@@ -24,14 +29,14 @@ interface SongListHeaderProps {
 export const SongListHeader = ({
     genreId,
     gridRef,
-    title,
     itemCount,
     tableRef,
+    title,
 }: SongListHeaderProps) => {
     const { t } = useTranslation();
     const server = useCurrentServer();
     const cq = useContainerQuery();
-    const genreRef = useRef<string>();
+    const genreRef = useRef<string | undefined>(undefined);
 
     const { customFilters, filter, handlePlay, refresh, search } = useDisplayRefresh<SongListQuery>(
         {
@@ -65,15 +70,9 @@ export const SongListHeader = ({
     const playButtonBehavior = usePlayButtonBehavior();
 
     return (
-        <Stack
-            ref={cq.ref}
-            spacing={0}
-        >
-            <PageHeader backgroundColor="var(--titlebar-bg)">
-                <Flex
-                    justify="space-between"
-                    w="100%"
-                >
+        <Stack gap={0} ref={cq.ref}>
+            <PageHeader>
+                <Flex justify="space-between" w="100%">
                     <LibraryHeaderBar>
                         <LibraryHeaderBar.PlayButton
                             onClick={() => handlePlay?.({ playType: playButtonBehavior })}
@@ -88,11 +87,7 @@ export const SongListHeader = ({
                         </LibraryHeaderBar.Badge>
                     </LibraryHeaderBar>
                     <Group>
-                        <SearchInput
-                            defaultValue={filter.searchTerm}
-                            openedWidth={cq.isMd ? 250 : cq.isSm ? 200 : 150}
-                            onChange={handleSearch}
-                        />
+                        <SearchInput defaultValue={filter.searchTerm} onChange={handleSearch} />
                     </Group>
                 </Flex>
             </PageHeader>

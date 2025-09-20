@@ -1,12 +1,13 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { Method, AxiosError, isAxiosError, AxiosResponse } from 'axios';
+import axios, { AxiosError, AxiosResponse, isAxiosError, Method } from 'axios';
 import omitBy from 'lodash/omitBy';
 import qs from 'qs';
 import { z } from 'zod';
-import { ssType } from '/@/renderer/api/subsonic/subsonic-types';
-import { ServerListItem } from '/@/renderer/api/types';
-import { toast } from '/@/renderer/components/toast/index';
+
 import i18n from '/@/i18n/i18n';
+import { ssType } from '/@/shared/api/subsonic/subsonic-types';
+import { toast } from '/@/shared/components/toast/toast';
+import { ServerListItem } from '/@/shared/types/domain-types';
 
 const c = initContract();
 
@@ -49,6 +50,14 @@ export const contract = c.router({
         query: ssType._parameters.getAlbum,
         responses: {
             200: ssType._response.getAlbum,
+        },
+    },
+    getAlbumInfo2: {
+        method: 'GET',
+        path: 'getAlbumInfo2.view',
+        query: ssType._parameters.albumInfo,
+        responses: {
+            200: ssType._response.albumInfo,
         },
     },
     getAlbumList2: {
@@ -242,6 +251,9 @@ axiosClient.interceptors.response.use(
                     message: data['subsonic-response'].error.message,
                     title: i18n.t('error.genericError', { postProcess: 'sentenceCase' }) as string,
                 });
+
+                // Since we do status === 200, override this value with the error code
+                response.status = data['subsonic-response'].error.code;
             }
         }
 
@@ -255,7 +267,7 @@ axiosClient.interceptors.response.use(
 const parsePath = (fullPath: string) => {
     const [path, params] = fullPath.split('?');
 
-    const parsedParams = qs.parse(params);
+    const parsedParams = qs.parse(params, { arrayLimit: 99999, parameterLimit: 99999 });
     const notNilParams = omitBy(parsedParams, (value) => value === 'undefined' || value === 'null');
 
     return {
@@ -276,15 +288,15 @@ const silentlyTransformResponse = (data: any) => {
 };
 
 export const ssApiClient = (args: {
-    server: ServerListItem | null;
+    server: null | ServerListItem;
     signal?: AbortSignal;
     silent?: boolean;
     url?: string;
 }) => {
-    const { server, url, signal, silent } = args;
+    const { server, signal, silent, url } = args;
 
     return initClient(contract, {
-        api: async ({ path, method, headers, body }) => {
+        api: async ({ body, headers, method, path }) => {
             let baseUrl: string | undefined;
             const authParams: Record<string, any> = {};
 
@@ -295,12 +307,12 @@ export const ssApiClient = (args: {
                 const token = server.credential;
                 const params = token.split(/&?\w=/gm);
 
-                authParams.u = server.username;
+                authParams.u = decodeURIComponent(server.username);
                 if (params?.length === 4) {
                     authParams.s = params[2];
                     authParams.t = params[3];
                 } else if (params?.length === 3) {
-                    authParams.p = params[2];
+                    authParams.p = decodeURIComponent(params[2]);
                 }
             } else {
                 baseUrl = url;
@@ -331,7 +343,7 @@ export const ssApiClient = (args: {
                     headers: result.headers as any,
                     status: result.status,
                 };
-            } catch (e: Error | AxiosError | any) {
+            } catch (e: any | AxiosError | Error) {
                 if (isAxiosError(e)) {
                     if (e.code === 'ERR_NETWORK') {
                         throw new Error(

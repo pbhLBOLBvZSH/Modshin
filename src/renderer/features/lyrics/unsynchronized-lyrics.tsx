@@ -1,44 +1,15 @@
 import { useMemo } from 'react';
-import styled from 'styled-components';
+
+import styles from './unsynchronized-lyrics.module.css';
+
 import { LyricLine } from '/@/renderer/features/lyrics/lyric-line';
-import { FullLyricsMetadata } from '/@/renderer/api/types';
-import { useLyricsSettings } from '/@/renderer/store';
+import { useLyricsSettings, useModshinSettings } from '/@/renderer/store';
+import { FullLyricsMetadata } from '/@/shared/types/domain-types';
 
 export interface UnsynchronizedLyricsProps extends Omit<FullLyricsMetadata, 'lyrics'> {
     lyrics: string;
-    translatedLyrics?: string | null;
+    translatedLyrics?: null | string;
 }
-
-const UnsynchronizedLyricsContainer = styled.div<{ $gap: number }>`
-    display: flex;
-    flex-direction: column;
-    gap: ${(props) => props.$gap || 5}px;
-    width: 100%;
-    height: 100%;
-    padding: 10vh 0 6vh;
-    overflow: scroll;
-    transform: translateY(-2rem);
-
-    -webkit-mask-image: linear-gradient(
-        180deg,
-        transparent 5%,
-        rgb(0 0 0 / 100%) 20%,
-        rgb(0 0 0 / 100%) 85%,
-        transparent 95%
-    );
-
-    mask-image: linear-gradient(
-        180deg,
-        transparent 5%,
-        rgb(0 0 0 / 100%) 20%,
-        rgb(0 0 0 / 100%) 85%,
-        transparent 95%
-    );
-
-    @media screen and (orientation: portrait) {
-        padding: 5vh 0;
-    }
-`;
 
 export const UnsynchronizedLyrics = ({
     artist,
@@ -49,6 +20,10 @@ export const UnsynchronizedLyrics = ({
     translatedLyrics,
 }: UnsynchronizedLyricsProps) => {
     const settings = useLyricsSettings();
+    const modshinSettings = useModshinSettings();
+    const animationStyle: 'none' | 'scale' | 'chars' | 'karaoke' =
+        (modshinSettings.lyricAnimationStyle as any) ??
+        ((modshinSettings as any).lyricAnimations ? 'scale' : 'none');
     const lines = useMemo(() => {
         return lyrics.split('\n');
     }, [lyrics]);
@@ -58,14 +33,13 @@ export const UnsynchronizedLyrics = ({
     }, [translatedLyrics]);
 
     return (
-        <UnsynchronizedLyricsContainer
-            $gap={settings.gapUnsync}
-            className="unsynchronized-lyrics"
+        <div
+            className={styles.container + (animationStyle !== 'none' ? ' with-animations' : '')}
+            style={{ gap: `${settings.gapUnsync}px` }}
         >
             {settings.showProvider && source && (
                 <LyricLine
                     alignment={settings.alignment}
-                    animationDuration="0"
                     className="lyric-credit"
                     fontSize={settings.fontSizeUnsync}
                     text={`Provided by ${source}`}
@@ -74,32 +48,22 @@ export const UnsynchronizedLyrics = ({
             {settings.showMatch && remote && (
                 <LyricLine
                     alignment={settings.alignment}
-                    animationDuration="0"
                     className="lyric-credit"
                     fontSize={settings.fontSizeUnsync}
                     text={`"${name} by ${artist}"`}
                 />
             )}
             {lines.map((text, idx) => (
-                <div key={idx}>
-                    <LyricLine
-                        alignment={settings.alignment}
-                        animationDuration="0"
+                <LyricLine
+                    alignment={settings.alignment}
                     className="lyric-line unsynchronized"
-                        fontSize={settings.fontSizeUnsync}
-                        id={`lyric-${idx}`}
-                        text={text}
-                    />
-                    {translatedLines[idx] && (
-                        <LyricLine
-                            alignment={settings.alignment}
-                            className="lyric-line unsynchronized translation"
-                            fontSize={settings.fontSizeUnsync * 0.8}
-                            text={translatedLines[idx]}
-                        />
-                    )}
-                </div>
+                    fontSize={settings.fontSizeUnsync}
+                    id={`lyric-${idx}`}
+                    key={idx}
+                    perChar={animationStyle === 'chars'}
+                    text={text + (translatedLines[idx] ? `_BREAK_${translatedLines[idx]}` : '')}
+                />
             ))}
-        </UnsynchronizedLyricsContainer>
+        </div>
     );
 };

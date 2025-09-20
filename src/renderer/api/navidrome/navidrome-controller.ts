@@ -1,36 +1,64 @@
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
-import { ndNormalize } from '/@/renderer/api/navidrome/navidrome-normalize';
-import { ndType } from '/@/renderer/api/navidrome/navidrome-types';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
+import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+import { NDSongListSort } from '/@/shared/api/navidrome.types';
+import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
+import { ndType } from '/@/shared/api/navidrome/navidrome-types';
+import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
+import { SubsonicExtensions } from '/@/shared/api/subsonic/subsonic-types';
+import { getFeatures, hasFeature, VersionInfo } from '/@/shared/api/utils';
 import {
     albumArtistListSortMap,
-    sortOrderMap,
-    AuthenticationResponse,
-    userListSortMap,
     albumListSortMap,
-    songListSortMap,
+    AuthenticationResponse,
+    ControllerEndpoint,
+    genreListSortMap,
     playlistListSortMap,
     PlaylistSongListArgs,
     PlaylistSongListResponse,
-    genreListSortMap,
+    ServerListItem,
     Song,
-    ControllerEndpoint,
-} from '../types';
-import { VersionInfo, getFeatures, hasFeature } from '/@/renderer/api/utils';
-import { ServerFeature, ServerFeatures } from '/@/renderer/api/features-types';
-import { SubsonicExtensions } from '/@/renderer/api/subsonic/subsonic-types';
-import { NDSongListSort } from '/@/renderer/api/navidrome.types';
-import { ssNormalize } from '/@/renderer/api/subsonic/subsonic-normalize';
-import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+    songListSortMap,
+    sortOrderMap,
+    userListSortMap,
+} from '/@/shared/types/domain-types';
+import { ServerFeature, ServerFeatures } from '/@/shared/types/features-types';
 
 const VERSION_INFO: VersionInfo = [
+    ['0.55.0', { [ServerFeature.BFR]: [1] }],
     ['0.49.3', { [ServerFeature.SHARING_ALBUM_SONG]: [1] }],
     ['0.48.0', { [ServerFeature.PLAYLISTS_SMART]: [1] }],
 ];
 
+const NAVIDROME_ROLES: Array<string | { label: string; value: string }> = [
+    { label: 'all artists', value: '' },
+    'arranger',
+    'artist',
+    'composer',
+    'conductor',
+    'director',
+    'djmixer',
+    'engineer',
+    'lyricist',
+    'mixer',
+    'performer',
+    'producer',
+    'remixer',
+];
+
+const EXCLUDED_TAGS = new Set<string>(['disctotal', 'genre', 'tracktotal']);
+
+const excludeMissing = (server: null | ServerListItem) => {
+    if (hasFeature(server, ServerFeature.BFR)) {
+        return { missing: false };
+    }
+
+    return undefined;
+};
+
 export const NavidromeController: ControllerEndpoint = {
     addToPlaylist: async (args) => {
-        const { body, query, apiClientProps } = args;
+        const { apiClientProps, body, query } = args;
 
         const res = await ndApiClient(apiClientProps).addToPlaylist({
             body: {
@@ -70,7 +98,7 @@ export const NavidromeController: ControllerEndpoint = {
     },
     createFavorite: SubsonicController.createFavorite,
     createPlaylist: async (args) => {
-        const { body, apiClientProps } = args;
+        const { apiClientProps, body } = args;
 
         const res = await ndApiClient(apiClientProps).createPlaylist({
             body: {
@@ -92,10 +120,9 @@ export const NavidromeController: ControllerEndpoint = {
     },
     deleteFavorite: SubsonicController.deleteFavorite,
     deletePlaylist: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).deletePlaylist({
-            body: null,
             params: {
                 id: query.id,
             },
@@ -108,7 +135,7 @@ export const NavidromeController: ControllerEndpoint = {
         return null;
     },
     getAlbumArtistDetail: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getAlbumArtistDetail({
             params: {
@@ -149,7 +176,7 @@ export const NavidromeController: ControllerEndpoint = {
         );
     },
     getAlbumArtistList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getAlbumArtistList({
             query: {
@@ -159,6 +186,8 @@ export const NavidromeController: ControllerEndpoint = {
                 _start: query.startIndex,
                 name: query.searchTerm,
                 ...query._custom?.navidrome,
+                role: hasFeature(apiClientProps.server, ServerFeature.BFR) ? 'albumartist' : '',
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -189,7 +218,7 @@ export const NavidromeController: ControllerEndpoint = {
             query: { ...query, limit: 1, startIndex: 0 },
         }).then((result) => result!.totalRecordCount!),
     getAlbumDetail: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const albumRes = await ndApiClient(apiClientProps).getAlbumDetail({
             params: {
@@ -204,6 +233,7 @@ export const NavidromeController: ControllerEndpoint = {
                 _sort: NDSongListSort.ALBUM,
                 _start: 0,
                 album_id: [query.id],
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -216,8 +246,28 @@ export const NavidromeController: ControllerEndpoint = {
             apiClientProps.server,
         );
     },
+    getAlbumInfo: async (args) => {
+        const { apiClientProps, query } = args;
+
+        const albumInfo = await ssApiClient(apiClientProps).getAlbumInfo2({
+            query: {
+                id: query.id,
+            },
+        });
+
+        if (albumInfo.status !== 200) {
+            throw new Error('Failed to get album info');
+        }
+
+        const info = albumInfo.body.albumInfo;
+
+        return {
+            imageUrl: info.largeImageUrl || info.mediumImageUrl || info.smallImageUrl || null,
+            notes: info.notes || null,
+        };
+    },
     getAlbumList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getAlbumList({
             query: {
@@ -231,6 +281,7 @@ export const NavidromeController: ControllerEndpoint = {
                 name: query.searchTerm,
                 ...query._custom?.navidrome,
                 starred: query.favorite,
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -249,9 +300,51 @@ export const NavidromeController: ControllerEndpoint = {
             apiClientProps,
             query: { ...query, limit: 1, startIndex: 0 },
         }).then((result) => result!.totalRecordCount!),
+    getArtistList: async (args) => {
+        const { apiClientProps, query } = args;
+
+        const res = await ndApiClient(apiClientProps).getAlbumArtistList({
+            query: {
+                _end: query.startIndex + (query.limit || 0),
+                _order: sortOrderMap.navidrome[query.sortOrder],
+                _sort: albumArtistListSortMap.navidrome[query.sortBy],
+                _start: query.startIndex,
+                name: query.searchTerm,
+                ...query._custom?.navidrome,
+                role: query.role || undefined,
+                ...excludeMissing(apiClientProps.server),
+            },
+        });
+
+        if (res.status !== 200) {
+            throw new Error('Failed to get artist list');
+        }
+
+        return {
+            items: res.body.data.map((albumArtist) =>
+                // Navidrome native API will return only external URL small/medium/large
+                // image URL. Set large image to undefined to force `albumArtist` to use
+                // /rest/getCoverArt.view?id=ar-...
+                ndNormalize.albumArtist(
+                    {
+                        ...albumArtist,
+                        largeImageUrl: undefined,
+                    },
+                    apiClientProps.server,
+                ),
+            ),
+            startIndex: query.startIndex,
+            totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+        };
+    },
+    getArtistListCount: async ({ apiClientProps, query }) =>
+        NavidromeController.getArtistList({
+            apiClientProps,
+            query: { ...query, limit: 1, startIndex: 0 },
+        }).then((result) => result!.totalRecordCount!),
     getDownloadUrl: SubsonicController.getDownloadUrl,
     getGenreList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getGenreList({
             query: {
@@ -276,7 +369,7 @@ export const NavidromeController: ControllerEndpoint = {
     getLyrics: SubsonicController.getLyrics,
     getMusicFolderList: SubsonicController.getMusicFolderList,
     getPlaylistDetail: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getPlaylistDetail({
             params: {
@@ -291,7 +384,7 @@ export const NavidromeController: ControllerEndpoint = {
         return ndNormalize.playlist(res.body.data, apiClientProps.server);
     },
     getPlaylistList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
         const customQuery = query._custom?.navidrome;
 
         // Smart playlists only became available in 0.48.0. Do not filter for previous versions
@@ -330,7 +423,7 @@ export const NavidromeController: ControllerEndpoint = {
             query: { ...query, limit: 1, startIndex: 0 },
         }).then((result) => result!.totalRecordCount!),
     getPlaylistSongList: async (args: PlaylistSongListArgs): Promise<PlaylistSongListResponse> => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getPlaylistSongList({
             params: {
@@ -343,6 +436,7 @@ export const NavidromeController: ControllerEndpoint = {
                     ? songListSortMap.navidrome[query.sortBy]
                     : ndType._enum.songList.ID,
                 _start: query.startIndex,
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -351,12 +445,14 @@ export const NavidromeController: ControllerEndpoint = {
         }
 
         return {
-            items: res.body.data.map((item) => ndNormalize.song(item, apiClientProps.server, '')),
+            items: res.body.data.map((item) => ndNormalize.song(item, apiClientProps.server)),
             startIndex: query?.startIndex || 0,
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
     getRandomSongList: SubsonicController.getRandomSongList,
+    getRoles: async ({ apiClientProps }) =>
+        hasFeature(apiClientProps.server, ServerFeature.BFR) ? NAVIDROME_ROLES : [],
     getServerInfo: async (args) => {
         const { apiClientProps } = args;
 
@@ -365,6 +461,10 @@ export const NavidromeController: ControllerEndpoint = {
 
         if (ping.status !== 200) {
             throw new Error('Failed to ping server');
+        }
+
+        if (ping.body.serverVersion?.includes('pr-2709')) {
+            ping.body.serverVersion = '0.55.0';
         }
 
         const navidromeFeatures: Record<string, number[]> = getFeatures(
@@ -390,10 +490,12 @@ export const NavidromeController: ControllerEndpoint = {
         }
 
         const features: ServerFeatures = {
-            lyricsMultipleStructured: !!navidromeFeatures[SubsonicExtensions.SONG_LYRICS],
-            playlistsSmart: !!navidromeFeatures[ServerFeature.PLAYLISTS_SMART],
-            publicPlaylist: true,
-            sharingAlbumSong: !!navidromeFeatures[ServerFeature.SHARING_ALBUM_SONG],
+            bfr: navidromeFeatures[ServerFeature.BFR],
+            lyricsMultipleStructured: navidromeFeatures[SubsonicExtensions.SONG_LYRICS],
+            playlistsSmart: navidromeFeatures[ServerFeature.PLAYLISTS_SMART],
+            publicPlaylist: [1],
+            sharingAlbumSong: navidromeFeatures[ServerFeature.SHARING_ALBUM_SONG],
+            tags: navidromeFeatures[ServerFeature.BFR],
         };
 
         return { features, id: apiClientProps.server?.id, version: ping.body.serverVersion! };
@@ -416,7 +518,7 @@ export const NavidromeController: ControllerEndpoint = {
         if (res.status === 200 && res.body.similarSongs?.song) {
             const similar = res.body.similarSongs.song.reduce<Song[]>((acc, song) => {
                 if (song.id !== query.songId) {
-                    acc.push(ssNormalize.song(song, apiClientProps.server, ''));
+                    acc.push(ssNormalize.song(song, apiClientProps.server));
                 }
 
                 return acc;
@@ -434,6 +536,7 @@ export const NavidromeController: ControllerEndpoint = {
                 _sort: NDSongListSort.RANDOM,
                 _start: 0,
                 album_artist_id: query.albumArtistIds,
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -443,14 +546,14 @@ export const NavidromeController: ControllerEndpoint = {
 
         return fallback.body.data.reduce<Song[]>((acc, song) => {
             if (song.id !== query.songId) {
-                acc.push(ndNormalize.song(song, apiClientProps.server, ''));
+                acc.push(ndNormalize.song(song, apiClientProps.server));
             }
 
             return acc;
         }, []);
     },
     getSongDetail: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getSongDetail({
             params: {
@@ -462,10 +565,10 @@ export const NavidromeController: ControllerEndpoint = {
             throw new Error('Failed to get song detail');
         }
 
-        return ndNormalize.song(res.body.data, apiClientProps.server, '');
+        return ndNormalize.song(res.body.data, apiClientProps.server);
     },
     getSongList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getSongList({
             query: {
@@ -473,12 +576,14 @@ export const NavidromeController: ControllerEndpoint = {
                 _order: sortOrderMap.navidrome[query.sortOrder],
                 _sort: songListSortMap.navidrome[query.sortBy],
                 _start: query.startIndex,
-                album_artist_id: query.artistIds,
+                album_artist_id: query.albumArtistIds,
                 album_id: query.albumIds,
+                artist_id: query.artistIds,
                 genre_id: query.genreIds,
                 starred: query.favorite,
                 title: query.searchTerm,
                 ...query._custom?.navidrome,
+                ...excludeMissing(apiClientProps.server),
             },
         });
 
@@ -488,7 +593,7 @@ export const NavidromeController: ControllerEndpoint = {
 
         return {
             items: res.body.data.map((song) =>
-                ndNormalize.song(song, apiClientProps.server, '', query.imageSize),
+                ndNormalize.song(song, apiClientProps.server, query.imageSize),
             ),
             startIndex: query?.startIndex || 0,
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
@@ -500,10 +605,49 @@ export const NavidromeController: ControllerEndpoint = {
             query: { ...query, limit: 1, startIndex: 0 },
         }).then((result) => result!.totalRecordCount!),
     getStructuredLyrics: SubsonicController.getStructuredLyrics,
+    getTags: async (args) => {
+        const { apiClientProps } = args;
+
+        if (!hasFeature(apiClientProps.server, ServerFeature.TAGS)) {
+            return { boolTags: undefined, enumTags: undefined };
+        }
+
+        const res = await ndApiClient(apiClientProps).getTags();
+
+        if (res.status !== 200) {
+            throw new Error('failed to get tags');
+        }
+
+        const tagsToValues = new Map<string, string[]>();
+
+        for (const tag of res.body.data) {
+            if (!EXCLUDED_TAGS.has(tag.tagName)) {
+                if (tagsToValues.has(tag.tagName)) {
+                    tagsToValues.get(tag.tagName)!.push(tag.tagValue);
+                } else {
+                    tagsToValues.set(tag.tagName, [tag.tagValue]);
+                }
+            }
+        }
+
+        return {
+            boolTags: undefined,
+            enumTags: Array.from(tagsToValues)
+                .map((data) => ({
+                    name: data[0],
+                    options: data[1].sort((a, b) =>
+                        a.toLocaleLowerCase().localeCompare(b.toLocaleLowerCase()),
+                    ),
+                }))
+                .sort((a, b) =>
+                    a.name.toLocaleLowerCase().localeCompare(b.name.toLocaleLowerCase()),
+                ),
+        };
+    },
     getTopSongs: SubsonicController.getTopSongs,
     getTranscodingUrl: SubsonicController.getTranscodingUrl,
     getUserList: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).getUserList({
             query: {
@@ -543,10 +687,9 @@ export const NavidromeController: ControllerEndpoint = {
         }
     },
     removeFromPlaylist: async (args) => {
-        const { query, apiClientProps } = args;
+        const { apiClientProps, query } = args;
 
         const res = await ndApiClient(apiClientProps).removeFromPlaylist({
-            body: null,
             params: {
                 id: query.id,
             },
@@ -565,7 +708,7 @@ export const NavidromeController: ControllerEndpoint = {
     search: SubsonicController.search,
     setRating: SubsonicController.setRating,
     shareItem: async (args) => {
-        const { body, apiClientProps } = args;
+        const { apiClientProps, body } = args;
 
         const res = await ndApiClient(apiClientProps).shareItem({
             body: {
@@ -586,7 +729,7 @@ export const NavidromeController: ControllerEndpoint = {
         };
     },
     updatePlaylist: async (args) => {
-        const { query, body, apiClientProps } = args;
+        const { apiClientProps, body, query } = args;
 
         const res = await ndApiClient(apiClientProps).updatePlaylist({
             body: {

@@ -1,17 +1,21 @@
-import { useCallback, useMemo, useState, KeyboardEvent, ChangeEvent } from 'react';
-import { Group } from '@mantine/core';
 import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
+import { ChangeEvent, KeyboardEvent, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RiDeleteBinLine, RiEditLine, RiKeyboardBoxLine } from 'react-icons/ri';
-import styled from 'styled-components';
-import { Button, TextInput, Checkbox } from '/@/renderer/components';
-import { BindingActions, useHotkeySettings, useSettingsStoreActions } from '/@/renderer/store';
-import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
-import i18n from '/@/i18n/i18n';
-import { useSettingSearchContext } from '/@/renderer/features/settings/context/search-context';
 
-const ipc = isElectron() ? window.electron.ipc : null;
+import styles from './hotkeys-manager-settings.module.css';
+
+import i18n from '/@/i18n/i18n';
+import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
+import { useSettingSearchContext } from '/@/renderer/features/settings/context/search-context';
+import { BindingActions, useHotkeySettings, useSettingsStoreActions } from '/@/renderer/store';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { Checkbox } from '/@/shared/components/checkbox/checkbox';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { TextInput } from '/@/shared/components/text-input/text-input';
+
+const ipc = isElectron() ? window.api.ipc : null;
 
 const BINDINGS_MAP: Record<BindingActions, string> = {
     browserBack: i18n.t('setting.hotkey', { context: 'browserBack', postProcess: 'sentenceCase' }),
@@ -48,6 +52,10 @@ const BINDINGS_MAP: Record<BindingActions, string> = {
         postProcess: 'sentenceCase',
     }),
     localSearch: i18n.t('setting.hotkey', { context: 'localSearch', postProcess: 'sentenceCase' }),
+    navigateHome: i18n.t('setting.hotkey', {
+        context: 'navigateHome',
+        postProcess: 'sentenceCase',
+    }),
     next: i18n.t('setting.hotkey', { context: 'playbackNext', postProcess: 'sentenceCase' }),
     pause: i18n.t('setting.hotkey', { context: 'playbackPause', postProcess: 'sentenceCase' }),
     play: i18n.t('setting.hotkey', { context: 'playbackPlay', postProcess: 'sentenceCase' }),
@@ -91,18 +99,6 @@ const BINDINGS_MAP: Record<BindingActions, string> = {
     zoomOut: i18n.t('setting.hotkey', { context: 'zoomOut', postProcess: 'sentenceCase' }),
 };
 
-const HotkeysContainer = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    justify-content: center;
-    width: 100%;
-
-    button {
-        padding: 0 1rem;
-    }
-`;
-
 export const HotkeyManagerSettings = () => {
     const { t } = useTranslation();
     const { bindings, globalMediaHotkeys } = useHotkeySettings();
@@ -114,7 +110,7 @@ export const HotkeyManagerSettings = () => {
         (binding: BindingActions, e: KeyboardEvent<HTMLInputElement>) => {
             e.preventDefault();
             const IGNORED_KEYS = ['Control', 'Alt', 'Shift', 'Meta', ' ', 'Escape'];
-            const keys = [];
+            const keys: string[] = [];
             if (e.ctrlKey) keys.push('mod');
             if (e.altKey) keys.push('alt');
             if (e.shiftKey) keys.push('shift');
@@ -246,21 +242,34 @@ export const HotkeyManagerSettings = () => {
                 })}
                 title={t('setting.applicationHotkeys', { postProcess: 'sentenceCase' })}
             />
-            <HotkeysContainer>
+            <div className={styles.container}>
                 {filteredBindings.map((binding) => (
-                    <Group
-                        key={`hotkey-${binding}`}
-                        noWrap
-                    >
+                    <Group key={`hotkey-${binding}`} wrap="nowrap">
                         <TextInput
                             readOnly
                             style={{ userSelect: 'none' }}
                             value={BINDINGS_MAP[binding as keyof typeof BINDINGS_MAP]}
                         />
                         <TextInput
-                            readOnly
-                            icon={<RiKeyboardBoxLine />}
                             id={`hotkey-${binding}`}
+                            leftSection={<Icon icon="keyboard" />}
+                            onBlur={() => setSelected(null)}
+                            onChange={() => {}}
+                            onKeyDownCapture={(e) => {
+                                if (selected !== (binding as BindingActions)) return;
+                                handleSetHotkey(binding as BindingActions, e);
+                            }}
+                            readOnly
+                            rightSection={
+                                <ActionIcon
+                                    icon="edit"
+                                    onClick={() => {
+                                        setSelected(binding as BindingActions);
+                                        document.getElementById(`hotkey-${binding}`)?.focus();
+                                    }}
+                                    variant="transparent"
+                                />
+                            }
                             style={{
                                 opacity: selected === (binding as BindingActions) ? 0.8 : 1,
                                 outline: duplicateHotkeyMap.includes(
@@ -270,12 +279,6 @@ export const HotkeyManagerSettings = () => {
                                     : undefined,
                             }}
                             value={bindings[binding as keyof typeof BINDINGS_MAP].hotkey}
-                            onBlur={() => setSelected(null)}
-                            onChange={() => {}}
-                            onKeyDownCapture={(e) => {
-                                if (selected !== (binding as BindingActions)) return;
-                                handleSetHotkey(binding as BindingActions, e);
-                            }}
                         />
                         {isElectron() && (
                             <Checkbox
@@ -283,37 +286,31 @@ export const HotkeyManagerSettings = () => {
                                 disabled={
                                     bindings[binding as keyof typeof BINDINGS_MAP].hotkey === ''
                                 }
-                                size="xl"
+                                onChange={(e) =>
+                                    handleSetGlobalHotkey(binding as BindingActions, e)
+                                }
+                                size="md"
                                 style={{
                                     opacity: bindings[binding as keyof typeof BINDINGS_MAP]
                                         .allowGlobal
                                         ? 1
                                         : 0,
                                 }}
-                                onChange={(e) =>
-                                    handleSetGlobalHotkey(binding as BindingActions, e)
-                                }
                             />
                         )}
-                        <Button
-                            variant="default"
-                            w={100}
-                            onClick={() => {
-                                setSelected(binding as BindingActions);
-                                document.getElementById(`hotkey-${binding}`)?.focus();
-                            }}
-                        >
-                            <RiEditLine />
-                        </Button>
-                        <Button
-                            variant="default"
-                            onClick={() => handleClearHotkey(binding as BindingActions)}
-                        >
-                            <RiDeleteBinLine />
-                        </Button>
+                        {bindings[binding as keyof typeof BINDINGS_MAP].hotkey && (
+                            <ActionIcon
+                                icon="x"
+                                iconProps={{
+                                    color: 'error',
+                                }}
+                                onClick={() => handleClearHotkey(binding as BindingActions)}
+                                variant="transparent"
+                            />
+                        )}
                     </Group>
                 ))}
-            </HotkeysContainer>
+            </div>
         </>
     );
 };

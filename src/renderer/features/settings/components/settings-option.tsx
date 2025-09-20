@@ -1,7 +1,10 @@
 import React from 'react';
-import { Group, Stack } from '@mantine/core';
-import { RiInformationLine } from 'react-icons/ri';
-import { Text, Tooltip } from '/@/renderer/components';
+
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Text } from '/@/shared/components/text/text';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 
 interface SettingsOptionProps {
     control: React.ReactNode;
@@ -10,59 +13,38 @@ interface SettingsOptionProps {
     title: React.ReactNode | string;
 }
 
-export const SettingsOptions = ({ title, description, control, note }: SettingsOptionProps) => {
+export const SettingsOptions = ({ control, description, note, title }: SettingsOptionProps) => {
     return (
         <>
-            <Group
-                noWrap
-                position="apart"
-                sx={{ alignItems: 'center' }}
-            >
+            <Group justify="space-between" style={{ alignItems: 'center' }} wrap="nowrap">
                 <Stack
-                    spacing="xs"
-                    sx={{
+                    gap="xs"
+                    style={{
                         alignSelf: 'flex-start',
                         display: 'flex',
                         maxWidth: '50%',
                     }}
                 >
                     <Group>
-                        <Text
-                            $noSelect
-                            size="md"
-                        >
+                        <Text isNoSelect size="md">
                             {title}
                         </Text>
                         {note && (
-                            <Tooltip
-                                label={note}
-                                openDelay={0}
-                            >
-                                <Group>
-                                    <RiInformationLine size={15} />
-                                </Group>
+                            <Tooltip label={note} openDelay={0}>
+                                <Icon icon="info" />
                             </Tooltip>
                         )}
                     </Group>
                     {React.isValidElement(description) ? (
                         description
                     ) : (
-                        <Text
-                            $noSelect
-                            $secondary
-                            size="sm"
-                        >
+                        <Text isMuted isNoSelect size="sm">
                             {description}
                         </Text>
                     )}
                 </Stack>
-                <Group position="right">{control}</Group>
+                <Group justify="flex-end">{control}</Group>
             </Group>
         </>
     );
-};
-
-SettingsOptions.defaultProps = {
-    description: undefined,
-    note: undefined,
 };

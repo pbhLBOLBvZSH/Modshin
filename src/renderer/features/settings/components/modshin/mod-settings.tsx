@@ -1,27 +1,21 @@
 import { useModshinSettings, useSettingsStoreActions } from '../../../../store/settings.store';
-import {
-    SettingsSection,
-    SettingOption,
-} from '/@/renderer/features/settings/components/settings-section';
+import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { useTranslation } from 'react-i18next';
-import { Select, Switch, toast, NumberInput, TextInput } from '/@/renderer/components';
-import { VisualiserType, VisualiserColorMode, VisualiserFreqScale, VisualiserMode } from '/@/renderer/types';
-import { useState } from 'react';
+import { Select, Switch, NumberInput, Slider } from '@mantine/core';
+import { visualizerType, visualizerColorMode, visualizerFreqScale, visualizerMode } from '/@/shared/types/types';
 
 
 export const ModSettings = () => {
-    // Define your settings here
     const { t } = useTranslation();
     const settings = useModshinSettings();
     const { setSettings } = useSettingsStoreActions();
 
-    // Define your options here
     const modshinOptions = [
         {
             control: (
                 <Switch
                     defaultChecked={settings.autoPlay}
-                    onChange={(e) => {
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                         if (!e) return;
                         setSettings({
                             modshin: {
@@ -41,13 +35,119 @@ export const ModSettings = () => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.lyricAnimations}
-                    onChange={(e) => {
-                        if (!e) return;
+                    defaultChecked={settings.autoPlayShowAddToast ?? true}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                         setSettings({
                             modshin: {
                                 ...settings,
-                                lyricAnimations: e.currentTarget.checked,
+                                autoPlayShowAddToast: e.currentTarget.checked,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: 'Show toast listing songs appended by AutoPlay.',
+            title: 'AutoPlay Added Toast',
+        },
+        {
+            control: (
+                <Switch
+                    defaultChecked={settings.autoPlayShowErrorToast ?? true}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                        setSettings({
+                            modshin: {
+                                ...settings,
+                                autoPlayShowErrorToast: e.currentTarget.checked,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: 'Show toast when AutoPlay fails to fetch songs.',
+            title: 'AutoPlay Error Toast',
+        },
+        {
+            control: (
+                <NumberInput
+                    min={0}
+                    max={25}
+                    step={1}
+                    defaultValue={settings.autoPlayTargetCount ?? 5}
+                    onBlur={(e) => {
+                        const value = parseInt(e.currentTarget.value, 10);
+                        if (Number.isNaN(value)) return;
+                        setSettings({
+                            modshin: {
+                                ...settings,
+                                autoPlayTargetCount: value,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: 'Desired trailing similar songs to keep queued (0 disables filling).',
+            title: 'AutoPlay Target Count',
+        },
+        {
+            control: (
+                <NumberInput
+                    min={1}
+                    max={10}
+                    step={1}
+                    defaultValue={settings.autoPlayOverfetch ?? 50}
+                    onBlur={(e) => {
+                        const value = parseInt(e.currentTarget.value, 999);
+                        if (Number.isNaN(value)) return;
+                        setSettings({
+                            modshin: {
+                                ...settings,
+                                autoPlayOverfetch: value,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: 'Multiplier for recommendations fetched vs needed (improves dedupe).',
+            title: 'AutoPlay Overfetch Multiplier',
+        },
+        {
+            control: (
+                <NumberInput
+                    min={0}
+                    max={600}
+                    step={5}
+                    defaultValue={settings.autoPlayIntervalSeconds ?? 60}
+                    onBlur={(e) => {
+                        const value = parseInt(e.currentTarget.value, 10);
+                        if (Number.isNaN(value)) return;
+                        setSettings({
+                            modshin: {
+                                ...settings,
+                                autoPlayIntervalSeconds: value,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: 'Interval (seconds) for periodic AutoPlay fill (0 = off).',
+            title: 'AutoPlay Fill Interval',
+        },
+        {
+            control: (
+                <Select
+                    defaultValue={settings.lyricAnimationStyle || 'scale'}
+                    data={[
+                        { value: 'none', label: 'None' },
+                        { value: 'scale', label: 'Scale' },
+                        { value: 'chars', label: 'Per Characters' },
+                        { value: 'karaoke', label: 'Karaoke Fill' },
+                    ]}
+                    onChange={(value: string | null) => {
+                        if (!value) return;
+                        setSettings({
+                            modshin: {
+                                ...settings,
+                                lyricAnimationStyle: value,
                             },
                         });
                     }}
@@ -61,44 +161,31 @@ export const ModSettings = () => {
         },
         {
             control: (
-                <TextInput
-                    defaultChecked={settings.lastfmApiKey}
-                    onBlur={(e) => {
+                <Slider
+                    style={{ minWidth: '240px', width: '100%' }}
+                    defaultValue={Math.round((settings.lyricGlowStrength ?? 0.8) * 100)}
+                    min={0}
+                    max={100}
+                    step={1}
+                    marks={[
+                        { value: 0, label: '0%' },
+                        { value: 50, label: '50%' },
+                        { value: 100, label: '100%' },
+                    ]}
+                    onChange={(value) => {
+                        if (typeof value !== 'number') return;
                         setSettings({
                             modshin: {
                                 ...settings,
-                                lastfmApiKey: e.currentTarget.value.toString(),
+                                lyricGlowStrength: value / 100,
                             },
                         });
                     }}
                 />
             ),
-            description: t('setting.lastfmApiKey', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            title: t('setting.lastfmApiKey', { postProcess: 'sentenceCase' }),
+            description: 'Halo glow intensity for animated lyrics (live, 0-100%)',
+            title: 'Lyric Glow Intensity',
         },
-        /*{ // history isnt a thing anymore
-            control: (
-                <NumberInput
-                    defaultValue={settings.historyLength}
-                    onBlur={(e) => {
-                        setSettings({
-                            modshin: {
-                                ...settings,
-                                historyLength: parseInt(e.currentTarget.value, 10),
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.historyLength', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            title: t('setting.historyLength', { postProcess: 'sentenceCase' }),
-        },*/
         {
             control: (
                 <NumberInput
@@ -122,86 +209,90 @@ export const ModSettings = () => {
         {
             control: (
                 <Select
-                    defaultValue={settings.visualiser}
-                    data={Object.values(VisualiserType)}
-                    onChange={(e: VisualiserType[]) => {
+                    defaultValue={settings.visualizer}
+                    data={Object.values(visualizerType)}
+                    onChange={(value: string | null) => {
+                        if (!value) return;
                         setSettings({
                             modshin: {
                                 ...settings,
-                                visualiser: e,
+                                visualizer: value,
                             },
                         });
                     }}
                 />
             ),
-            description: t('setting.visualiser', {
+            description: t('setting.visualizer', {
                 context: 'description',
                 postProcess: 'sentenceCase',
             }),
-            title: t('setting.visualiser', { postProcess: 'sentenceCase' }),
+            title: t('setting.visualizer', { postProcess: 'sentenceCase' }),
         },
         {
             control: (
                 <Select
-                    defaultValue={settings.visualiserColorMode}
-                    data={Object.values(VisualiserColorMode)}
-                    onChange={(e: VisualiserColorMode[]) => {
+                    defaultValue={settings.visualizerColorMode}
+                    data={Object.values(visualizerColorMode)}
+                    onChange={(value: string | null) => {
+                        if (!value) return;
                         setSettings({
                             modshin: {
                                 ...settings,
-                                visualiserColorMode: e,
+                                visualizerColorMode: value,
                             },
                         });
                     }}
                 />
             ),
-            description: t('setting.visualiserColorMode', {
+            description: t('setting.visualizerColorMode', {
                 context: 'description',
                 postProcess: 'sentenceCase',
             }),
-            title: t('setting.visualiserColorMode', { postProcess: 'sentenceCase' }),
+            title: t('setting.visualizerColorMode', { postProcess: 'sentenceCase' }),
         },
         {
             control: (
                 <Select
-                    defaultValue={settings.visualiserFreqScale}
-                    data={Object.values(VisualiserFreqScale)}
-                    onChange={(e: VisualiserFreqScale[]) => {
+                    defaultValue={settings.visualizerFreqScale}
+                    data={Object.values(visualizerFreqScale)}
+                    onChange={(value: string | null) => {
+                        if (!value) return;
                         setSettings({
                             modshin: {
                                 ...settings,
-                                visualiserFreqScale: e,
+                                visualizerFreqScale: value,
                             },
                         });
                     }}
                 />
             ),
-            description: t('setting.visualiserFreqScale', {
+            description: t('setting.visualizerFreqScale', {
                 context: 'description',
                 postProcess: 'sentenceCase',
             }),
-            title: t('setting.visualiserFreqScale', { postProcess: 'sentenceCase' }),
+            title: t('setting.visualizerFreqScale', { postProcess: 'sentenceCase' }),
         },
         {
             control: (
                 <Select
-                    defaultValue={settings.visualiserMode}
-                    data={Object.values(VisualiserMode)}
-                    onChange={(e: VisualiserMode[]) => {
+                    defaultValue={settings.visualizerMode}
+                    data={Object.values(visualizerMode)}
+                    onChange={(value: string | null) => {
+                        if (!value) return;
                         setSettings({
                             modshin: {
                                 ...settings,
-                                visualiserMode: e,
+                                visualizerMode: value,
                             },
                         });
                     }}
                 />
             ),
-            description: t('setting.visualiserMode', {
+            description: t('setting.visualizerMode', {
                 context: 'description',
                 postProcess: 'sentenceCase',
             }),
-            title: t('setting.visualiserMode', { postProcess: 'sentenceCase' }),
+            title: t('setting.visualizerMode', { postProcess: 'sentenceCase' }),
         }
     ];
 

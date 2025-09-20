@@ -1,26 +1,18 @@
-import { useMemo } from 'react';
-import { Divider, Group, Stack, Stack } from '@mantine/core';
-import { closeAllModals, openModal } from '@mantine/modals';
+import { Button, Divider, Stack, Text } from '@mantine/core';
+import { openModal } from '@mantine/modals';
 import { QueryClient } from '@tanstack/react-query';
-import merge from 'lodash/merge';
-import { RiAddBoxFill, RiPlayFill, RiAddCircleFill } from 'react-icons/ri';
-import { Button, Select, Text } from '/@/renderer/components';
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { immer } from 'zustand/middleware/immer';
-import {
-    GenreListResponse,
-    RandomSongListQuery,
-    MusicFolderListResponse,
-    ServerType,
-    GenreListSort,
-    SortOrder,
-    ServerListItem,
-} from '/@/renderer/api/types';
 import { api } from '/@/renderer/api';
-import { useAuthStore, usePlayerControls } from '/@/renderer/store';
+import { useAuthStore } from '/@/renderer/store';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { Play, PlayQueueAddOptions, SyncPlayGroup, SyncPlayList } from '/@/renderer/types';
+// Temporary local types until consolidated in shared types
+type SyncPlayGroup = {
+    GroupId: string;
+    GroupName: string;
+    Participants: string[];
+    LastUpdatedAt?: string;
+    State?: string;
+};
+type SyncPlayList = SyncPlayGroup[];
 import i18n from '/@/i18n/i18n';
 
 interface SyncPlayModalProps {
@@ -28,28 +20,19 @@ interface SyncPlayModalProps {
 }
 
 const SyncPlayModal = ({ syncPlayList }: SyncPlayModalProps) => {
-    const { syncPlayStart } = usePlayerControls();
-    async function joinGroup(item: SyncPlayGroup) {
-        console.log('Joining group...');
-        syncPlayStart(item);
-    }
-
-    async function createGroup() {
-        console.log('Creating group...');
-        syncPlayStart(null);
-    }
+    function joinGroup(_item: SyncPlayGroup) {}
+    function createGroup() {}
     return (
-        <Stack spacing="md">
-            {syncPlayList.map((item, index) => (
-                <div key={index}>
+        <Stack gap="sm">
+            {syncPlayList.map((item: SyncPlayGroup, index: number) => (
+                <div key={item.GroupId ?? index}>
                     <Button
                         fullWidth
-                        size="xl"
-                        type="submit"
-                        variant="default"
+                        size="md"
+                        variant="light"
                         onClick={() => joinGroup(item)}
                     >
-                        <div style={{ fontSize: '22px', fontWeight: 'bold', textAlign: 'left' }}>
+                        <div style={{ fontSize: '16px', fontWeight: 600, textAlign: 'left' }}>
                             {item.GroupName}
                         </div>
                         <div>{item.Participants.join(', ')}</div>
@@ -59,16 +42,15 @@ const SyncPlayModal = ({ syncPlayList }: SyncPlayModalProps) => {
             ))}
             <Button
                 fullWidth
-                size="xl"
-                type="submit"
-                variant="default"
+                size="md"
+                variant="outline"
                 onClick={() => createGroup()}
             >
-                <div style={{ fontSize: '22px', fontWeight: 'bold', textAlign: 'left' }}>
+                <div style={{ fontSize: '16px', fontWeight: 600, textAlign: 'left' }}>
                     Create new group
                 </div>
             </Button>
-            <Text>graphic design is my passion</Text>
+            <Text size="xs" c="dimmed">Sync Play prototype – join or create a group.</Text>
         </Stack>
     );
 };
@@ -76,7 +58,6 @@ const SyncPlayModal = ({ syncPlayList }: SyncPlayModalProps) => {
 export const openSyncPlayModal = async (props: { queryClient: QueryClient }) => {
     const server = useAuthStore.getState().currentServer;
 
-    console.log('Getting syncplay data...');
     const syncPlayData = await props.queryClient.fetchQuery({
         queryFn: ({ signal }) =>
             api.controller.getSyncPlayList({
@@ -87,8 +68,6 @@ export const openSyncPlayModal = async (props: { queryClient: QueryClient }) => 
             }),
         queryKey: [queryKeys.syncPlayList],
     });
-
-    console.log('Syncplay data:', syncPlayData);
 
     openModal({
         children: <SyncPlayModal syncPlayList={syncPlayData[0]} />,

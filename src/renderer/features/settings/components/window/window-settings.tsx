@@ -1,12 +1,15 @@
 import isElectron from 'is-electron';
-import { Platform } from '/@/renderer/types';
 import { useTranslation } from 'react-i18next';
-import { useWindowSettings, useSettingsStoreActions } from '../../../../store/settings.store';
+
 import {
-    SettingsSection,
     SettingOption,
+    SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { Select, Switch, toast } from '/@/renderer/components';
+import { useSettingsStoreActions, useWindowSettings } from '/@/renderer/store';
+import { Select } from '/@/shared/components/select/select';
+import { Switch } from '/@/shared/components/switch/switch';
+import { toast } from '/@/shared/components/toast/toast';
+import { Platform } from '/@/shared/types/types';
 
 const WINDOW_BAR_OPTIONS = [
     { label: 'Web (hidden)', value: Platform.WEB },
@@ -15,7 +18,7 @@ const WINDOW_BAR_OPTIONS = [
     { label: 'Native', value: Platform.LINUX },
 ];
 
-const localSettings = isElectron() ? window.electron.localSettings : null;
+const localSettings = isElectron() ? window.api.localSettings : null;
 
 export const WindowSettings = () => {
     const { t } = useTranslation();
@@ -28,7 +31,6 @@ export const WindowSettings = () => {
                 <Select
                     data={WINDOW_BAR_OPTIONS}
                     disabled={!isElectron()}
-                    value={settings.windowBarStyle}
                     onChange={(e) => {
                         if (!e) return;
 
@@ -49,7 +51,7 @@ export const WindowSettings = () => {
                                     postProcess: 'sentenceCase',
                                 }),
                                 onClose: () => {
-                                    window.electron.ipc!.send('app-restart');
+                                    window.api.ipc!.send('app-restart');
                                 },
                                 title: t('common.restartRequired', {
                                     postProcess: 'sentenceCase',
@@ -72,6 +74,7 @@ export const WindowSettings = () => {
                             },
                         });
                     }}
+                    value={settings.windowBarStyle}
                 />
             ),
             description: t('setting.windowBarStyle', {
@@ -199,6 +202,34 @@ export const WindowSettings = () => {
             }),
             isHidden: !isElectron() || !settings.tray,
             title: t('setting.startMinimized', { postProcess: 'sentenceCase' }),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label="Toggle prevent sleep on playback"
+                    defaultChecked={settings.preventSleepOnPlayback}
+                    disabled={!isElectron()}
+                    onChange={(e) => {
+                        if (!e) return;
+                        localSettings?.set(
+                            'window_prevent_sleep_on_playback',
+                            e.currentTarget.checked,
+                        );
+                        setSettings({
+                            window: {
+                                ...settings,
+                                preventSleepOnPlayback: e.currentTarget.checked,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.preventSleepOnPlayback', {
+                context: 'description',
+                postProcess: 'sentenceCase',
+            }),
+            isHidden: !isElectron(),
+            title: t('setting.preventSleepOnPlayback', { postProcess: 'sentenceCase' }),
         },
     ];
 

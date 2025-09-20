@@ -1,39 +1,44 @@
-import { useState } from 'react';
-import { Stack, Group } from '@mantine/core';
-import { Button, Checkbox, PasswordInput, TextInput, toast, Tooltip } from '/@/renderer/components';
 import { useForm } from '@mantine/form';
 import { useFocusTrap } from '@mantine/hooks';
 import { closeAllModals } from '@mantine/modals';
 import isElectron from 'is-electron';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RiInformationLine } from 'react-icons/ri';
-import { AuthenticationResponse, ServerListItem, ServerType } from '/@/renderer/api/types';
-import { useAuthStoreActions } from '/@/renderer/store';
-import { api } from '/@/renderer/api';
-import i18n from '/@/i18n/i18n';
-import { queryClient } from '/@/renderer/lib/react-query';
-import { queryKeys } from '/@/renderer/api/query-keys';
 
-const localSettings = isElectron() ? window.electron.localSettings : null;
+import i18n from '/@/i18n/i18n';
+import { api } from '/@/renderer/api';
+import { queryKeys } from '/@/renderer/api/query-keys';
+import { queryClient } from '/@/renderer/lib/react-query';
+import { useAuthStoreActions } from '/@/renderer/store';
+import { Button } from '/@/shared/components/button/button';
+import { Checkbox } from '/@/shared/components/checkbox/checkbox';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { PasswordInput } from '/@/shared/components/password-input/password-input';
+import { Stack } from '/@/shared/components/stack/stack';
+import { TextInput } from '/@/shared/components/text-input/text-input';
+import { toast } from '/@/shared/components/toast/toast';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+import { AuthenticationResponse, ServerListItem, ServerType } from '/@/shared/types/domain-types';
+
+const localSettings = isElectron() ? window.api.localSettings : null;
 
 interface EditServerFormProps {
     isUpdate?: boolean;
     onCancel: () => void;
-    password: string | null;
+    password: null | string;
     server: ServerListItem;
 }
 
 const ModifiedFieldIndicator = () => {
     return (
         <Tooltip label={i18n.t('common.modified', { postProcess: 'titleCase' }) as string}>
-            <span>
-                <RiInformationLine color="red" />
-            </span>
+            <Icon color="warn" icon="info" />
         </Tooltip>
     );
 };
 
-export const EditServerForm = ({ isUpdate, password, server, onCancel }: EditServerFormProps) => {
+export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditServerFormProps) => {
     const { t } = useTranslation();
     const { updateServer } = useAuthStoreActions();
     const focusTrapRef = useFocusTrap();
@@ -127,29 +132,29 @@ export const EditServerForm = ({ isUpdate, password, server, onCancel }: EditSer
         <form onSubmit={handleSubmit}>
             <Stack ref={focusTrapRef}>
                 <TextInput
-                    required
                     label={t('form.addServer.input', {
                         context: 'name',
                         postProcess: 'titleCase',
                     })}
+                    required
                     rightSection={form.isDirty('name') && <ModifiedFieldIndicator />}
                     {...form.getInputProps('name')}
                 />
                 <TextInput
-                    required
                     label={t('form.addServer.input', {
                         context: 'url',
                         postProcess: 'titleCase',
                     })}
+                    required
                     rightSection={form.isDirty('url') && <ModifiedFieldIndicator />}
                     {...form.getInputProps('url')}
                 />
                 <TextInput
-                    required
                     label={t('form.addServer.input', {
                         context: 'username',
                         postProcess: 'titleCase',
                     })}
+                    required
                     rightSection={form.isDirty('username') && <ModifiedFieldIndicator />}
                     {...form.getInputProps('username')}
                 />
@@ -184,18 +189,11 @@ export const EditServerForm = ({ isUpdate, password, server, onCancel }: EditSer
                         })}
                     />
                 )}
-                <Group position="right">
-                    <Button
-                        variant="subtle"
-                        onClick={onCancel}
-                    >
+                <Group justify="flex-end">
+                    <Button onClick={onCancel} variant="subtle">
                         {t('common.cancel', { postProcess: 'titleCase' })}
                     </Button>
-                    <Button
-                        loading={isLoading}
-                        type="submit"
-                        variant="filled"
-                    >
+                    <Button loading={isLoading} type="submit" variant="filled">
                         {t('common.save', { postProcess: 'titleCase' })}
                     </Button>
                 </Group>

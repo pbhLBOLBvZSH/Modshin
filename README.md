@@ -1,20 +1,73 @@
-# A shit mod that adds features I wanted
+<img src="assets/icons/icon.png" alt="Modshin logo" title="Modshin" align="right" height="60px" width="60px" />
 
-# Mods
-- **Custom lyric animations**
-   - Edit the CSS `StyledText1` in `src\renderer\features\lyrics\lyric-line.tsx` to change the animations
-- **Automatically add similar songs not already heard to your queue**
-- **Dedicated modshin settings tab**
-- **Expanded center controls** with modshin features
-- ~~Audio visualiser ported over from [https://github.com/kgarner7/feishin/tree/visualizer](https://github.com/kgarner7/feishin/tree/visualizer) to work with the latest feishin version — NOW WITH CUSTOMISATIONS~~
-  - The base feishin now includes a basic visualiser, but it has been disabled in this fork in favor of the original implementation made here, which offers extended customization options. The base feishin visualizer will be disabled here until I feel it is finished.
+# Modshin Fork
 
-<br><br>
-<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin3.png" width="90%"/>
-<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin4.png" width="90%"/>
+This fork (Modshin) adds experimental features (all optional & toggleable) and uses manual release builds (auto-updates removed):
 
-<br><br><br>
-<img src="assets/icons/icon.png" alt="logo" title="feishin" align="right" height="60px" />
+### Playback & Queue Intelligence
+- Adaptive AutoPlay: maintains a trailing buffer of similar (unplayed) songs after the current track.
+  - Multi-stage recommendation pipeline:
+    1. Similar (song + album artist constraints)
+    2. Similar (drop album artist constraints)
+    3. Similar widen (count=100) for broader surface area
+    4. Genre-informed (placeholder – reuses similarity until genre API integration deepens)
+    5. Aggressive similar (max widened count)
+    6. Random fallback (one or two passes) to ensure it “never gives up”
+  - Dedupe against entire queue; only novel songs appended.
+  - Interval-based background fill plus triggers on next/previous/auto-next.
+  - Progressive logging: each stage prints raw count, sample IDs/names, adds & cumulative.
+  - Concurrency guarded; back-to-back calls won’t overlap.
+  - Settings for: enable, target trailing count, overfetch multiplier, interval seconds, toast toggles.
+  - Expanded fetch before aggressive stages (widen fetch=100) to reduce random fallback reliance.
+- Queue Indicator: Auto-added songs display a “radio” icon in the index column, including the currently playing row (icon coexists with play/pause state).
+
+### Lyrics & Visual Experience
+- Customizable Lyric Animation Styles: none | scale | chars | karaoke (future extensibility).
+- Lyric Glow Strength: user-controlled intensity (0.0–1.0) with very high multi-layer text-shadows for vibrant glow.
+
+### Feedback & Diagnostics
+- Success/Error Toast Controls: independently toggle toasts for AutoPlay additions and fetch failures.
+- Detailed Console Logging: stage-by-stage recommendation diagnostics and broaden attempts.
+
+### Visualizer & Legacy Retention
+- Legacy expanded visualizer retained (bar graph / gradient / modes) until upstream achieves parity.
+
+### Settings Integration
+All new options live under the dedicated Modshin section:
+```
+autoPlay (boolean)
+autoPlayTargetCount (number)
+autoPlayOverfetch (number)
+autoPlayIntervalSeconds (number; 0 disables timer)
+autoPlayShowAddToast (boolean)
+autoPlayShowErrorToast (boolean)
+lyricAnimationStyle (string)
+lyricGlowStrength (0-1 float)
+visualizer / visualizerColorMode / visualizerFreqScale / visualizerMode
+```
+
+#### Quick Usage
+1. Enable AutoPlay: toggle in Modshin Settings or the center controls icon.
+2. Adjust Target Count: set how many trailing auto-added songs you want (e.g. 5).
+3. Tune Overfetch: increase if recommendations frequently dedupe to 0 (default 3).
+4. Interval Seconds: set to 0 to disable periodic background attempts (relies only on track navigation triggers).
+5. Lyric Glow: increase `lyricGlowStrength` for stronger neon effects.
+6. Silence Toasts: disable either success or error toasts independently if they get noisy.
+
+#### Troubleshooting AutoPlay
+- Seeing “added 0” repeatedly: raise `autoPlayOverfetch` or widen target; ensure library has variety.
+- Want fewer randoms: increase target + keep interval > 0 so earlier similarity stages succeed more often.
+- Flooded logs: once stable, disable success toasts and ignore stage logs (purely diagnostic).
+
+> NOTE: Genre-aware stage currently uses the similarity endpoint while placeholder logic for direct genre-based retrieval is pending deeper per-server integration.
+
+Screenshots:
+
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin1.png" width="40%"/>
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin2.png" width="40%"/>
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin3.png" width="40%"/>
+
+---
 
 # Feishin
 
@@ -43,17 +96,19 @@
     </a>
   </p>
 
+---
+
 Rewrite of [Sonixd](https://github.com/jeffvli/sonixd).
 
 ## Features
 
--   [x] MPV player backend
--   [x] Web player backend
--   [x] Modern UI
--   [x] Scrobble playback to your server
--   [x] Smart playlist editor (Navidrome)
--   [x] Synchronized and unsynchronized lyrics support
--   [ ] [Request a feature](https://github.com/jeffvli/feishin/issues) or [view taskboard](https://github.com/users/jeffvli/projects/5/views/1)
+- [x] MPV player backend
+- [x] Web player backend
+- [x] Modern UI
+- [x] Scrobble playback to your server
+- [x] Smart playlist editor (Navidrome)
+- [x] Synchronized and unsynchronized lyrics support
+- [ ] [Request a feature](https://github.com/jeffvli/feishin/issues) or [view taskboard](https://github.com/users/jeffvli/projects/5/views/1)
 
 ## Screenshots
 
@@ -63,9 +118,9 @@ Rewrite of [Sonixd](https://github.com/jeffvli/sonixd).
 
 ### Desktop (recommended)
 
-Download the [latest desktop client](https://github.com/jeffvli/feishin/releases). The desktop client is the recommended way to use Feishin. It supports both the MPV and web player backends, as well as includes built-in fetching for lyrics.
+Download the latest Modshin desktop build from this fork's Releases (or build locally). Automatic update checks have been intentionally removed—pull new versions manually. It supports both the MPV and web player backends, plus built-in lyrics fetching.
 
-#### MacOS Notes
+#### macOS Notes
 
 If you're using a device running macOS 12 (Monterey) or higher, [check here](https://github.com/jeffvli/feishin/issues/104#issuecomment-1553914730) for instructions on how to remove the app from quarantine.
 
@@ -90,24 +145,23 @@ docker run --name feishin -p 9180:9180 feishin
 
 To install via Docker Compose use the following snippit. This also works on Portainer.
 
-```
-version: '3'
+```yaml
 services:
-  feishin:
-    container_name: feishin
-    image: 'ghcr.io/jeffvli/feishin:latest'
-    environment:
-      - SERVER_NAME=jellyfin # pre defined server name
-      - SERVER_LOCK=true # When true AND name/type/url are set, only username/password can be toggled
-      - SERVER_TYPE=jellyfin # navidrome also works
-      - SERVER_URL= # http://address:port
-      - PUID=1000
-      - PGID=1000
-      - UMASK=002
-      - TZ=America/Los_Angeles
-    ports:
-      - 9180:9180
-    restart: unless-stopped
+    feishin:
+        container_name: feishin
+        image: 'ghcr.io/jeffvli/feishin:latest'
+        environment:
+            - SERVER_NAME=jellyfin # pre defined server name
+            - SERVER_LOCK=true # When true AND name/type/url are set, only username/password can be toggled
+            - SERVER_TYPE=jellyfin # navidrome also works
+            - SERVER_URL= # http://address:port
+            - PUID=1000
+            - PGID=1000
+            - UMASK=002
+            - TZ=America/Los_Angeles
+        ports:
+            - 9180:9180
+        restart: unless-stopped
 ```
 
 ### Configuration
@@ -116,8 +170,8 @@ services:
 
 2. After restarting the app, you will be prompted to select a server. Click the `Open menu` button and select `Manage servers`. Click the `Add server` button in the popup and fill out all applicable details. You will need to enter the full URL to your server, including the protocol and port if applicable (e.g. `https://navidrome.my-server.com` or `http://192.168.0.1:4533`).
 
--   **Navidrome** - For the best experience, select "Save password" when creating the server and configure the `SessionTimeout` setting in your Navidrome config to a larger value (e.g. 72h).
-    -   **Linux users** - The default password store uses `libsecret`. `kwallet4/5/6` are also supported, but must be explicitly set in Settings > Window > Passwords/secret score.
+- **Navidrome** - For the best experience, select "Save password" when creating the server and configure the `SessionTimeout` setting in your Navidrome config to a larger value (e.g. 72h).
+    - **Linux users** - The default password store uses `libsecret`. `kwallet4/5/6` are also supported, but must be explicitly set in Settings > Window > Passwords/secret score.
 
 3. _Optional_ - If you want to host Feishin on a subpath (not `/`), then pass in the following environment variable: `PUBLIC_PATH=PATH`. For example, to host on `/feishin`, pass in `PUBLIC_PATH=/feishin`.
 
@@ -131,20 +185,21 @@ First thing to do is check that your MPV binary path is correct. Navigate to the
 
 ### What music servers does Feishin support?
 
-Feishin supports any music server that implements a [Navidrome](https://www.navidrome.org/) or [Jellyfin](https://jellyfin.org/) API. **Subsonic API is not currently supported**. This will likely be added in [later when the new Subsonic API is decided on](https://support.symfonium.app/t/subsonic-servers-participation/1233).
+Feishin supports any music server that implements a [Navidrome](https://www.navidrome.org/), [Jellyfin](https://jellyfin.org/), or [OpenSubsonic compatible](https://opensubsonic.netlify.app/) API.
 
--   [Navidrome](https://github.com/navidrome/navidrome)
--   [Jellyfin](https://github.com/jellyfin/jellyfin)
--   Subsonic-compatible servers
-    -   [Airsonic-Advanced](https://github.com/airsonic-advanced/airsonic-advanced)
-    -   [Ampache](https://ampache.org)
-    -   [Astiga](https://asti.ga/)
-    -   [Funkwhale](https://www.funkwhale.audio/)
-    -   [Gonic](https://github.com/sentriz/gonic)
-    -   [LMS](https://github.com/epoupon/lms)
-    -   [Nextcloud Music](https://apps.nextcloud.com/apps/music)
-    -   [Supysonic](https://github.com/spl0k/supysonic)
-    -   More (?)
+- [Navidrome](https://github.com/navidrome/navidrome)
+- [Jellyfin](https://github.com/jellyfin/jellyfin)
+- [OpenSubsonic](https://opensubsonic.netlify.app/) compatible servers, such as...
+    - [Airsonic-Advanced](https://github.com/airsonic-advanced/airsonic-advanced)
+    - [Ampache](https://ampache.org)
+    - [Astiga](https://asti.ga/)
+    - [Funkwhale](https://www.funkwhale.audio/)
+    - [Gonic](https://github.com/sentriz/gonic)
+    - [LMS](https://github.com/epoupon/lms)
+    - [Nextcloud Music](https://apps.nextcloud.com/apps/music)
+    - [Supysonic](https://github.com/spl0k/supysonic)
+    - [Qm-Music](https://github.com/chenqimiao/qm-music)
+    - More (?)
 
 ### I have the issue "The SUID sandbox helper binary was found, but is not configured correctly" on Linux
 
@@ -159,9 +214,32 @@ Ubunutu 24.04 specifically introduced breaking changes that affect how namespace
 
 ## Development
 
-Built and tested using Node `v16.15.0`.
+Built and tested using Node `v23.11.0`.
 
-This project is built off of [electron-react-boilerplate](https://github.com/electron-react-boilerplate/electron-react-boilerplate) v4.6.0.
+This project is built off of [electron-vite](https://github.com/alex8088/electron-vite)
+
+- `pnpm run dev` - Start the development server
+- `pnpm run dev:watch` - Start the development server in watch mode (for main / preload HMR)
+- `pnpm run start` - Starts the app in production preview mode
+- `pnpm run build` - Builds the app for desktop
+- `pnpm run build:electron` - Build the electron app (main, preload, and renderer)
+- `pnpm run build:remote` - Build the remote app (remote)
+- `pnpm run build:web` - Build the standalone web app (renderer)
+- `pnpm run package` - Package the project
+- `pnpm run package:dev` - Package the project for development
+- `pnpm run package:linux` - Package the project for Linux
+- `pnpm run package:mac` - Package the project for Mac
+- `pnpm run package:win` - Package the project for Windows
+- `pnpm run publish:linux` - Publish the project for Linux
+- `pnpm run publish:linux-arm64` - Publish the project for Linux ARM64
+- `pnpm run publish:mac` - Publish the project for Mac
+- `pnpm run publish:win` - Publish the project for Windows
+- `pnpm run typecheck` - Type check the project
+- `pnpm run typecheck:node` - Type check the project with tsconfig.node.json
+- `pnpm run typecheck:web` - Type check the project with tsconfig.web.json
+- `pnpm run lint` - Lint the project
+- `pnpm run lint:fix` - Lint the project and fix linting errors
+- `pnpm run i18next` - Generate i18n files
 
 ## Translation
 

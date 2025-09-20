@@ -1,34 +1,34 @@
-/* stylelint-disable CssSyntaxError */
-/* eslint-disable prefer-destructuring */
-/* eslint-disable @typescript-eslint/no-unused-vars */
+import type { ContextMenuItemType } from '/@/renderer/features/context-menu';
+
 import { ColDef } from '@ag-grid-community/core';
 import isElectron from 'is-electron';
 import { generatePath } from 'react-router';
-import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { shallow } from 'zustand/shallow';
-import { LibraryItem, LyricSource } from '/@/renderer/api/types';
+import { createWithEqualityFn } from 'zustand/traditional';
+
+import i18n from '/@/i18n/i18n';
 import { AppRoute } from '/@/renderer/router/routes';
-import { AppTheme, QueueSong } from '/@/renderer/themes/types';
+import { usePlayerStore } from '/@/renderer/store/player.store';
+import { mergeOverridingColumns } from '/@/renderer/store/utils';
+import { randomString } from '/@/renderer/utils';
+import { AppTheme } from '/@/shared/themes/app-theme-types';
+import { LibraryItem, LyricSource } from '/@/shared/types/domain-types';
 import {
-    TableColumn,
     CrossfadeStyle,
+    FontType,
+    Platform,
     Play,
     PlaybackStyle,
     PlaybackType,
+    TableColumn,
     TableType,
-    Platform,
-    FontType,
-} from '/@/renderer/types';
-import { randomString } from '/@/renderer/utils';
-import i18n from '/@/i18n/i18n';
-import { usePlayerStore } from '/@/renderer/store/player.store';
-import { mergeOverridingColumns } from '/@/renderer/store/utils';
-import type { ContextMenuItemType } from '/@/renderer/features/context-menu';
-import { VisualiserType, VisualiserColorMode, VisualiserFreqScale, VisualiserMode } from '/@/renderer/types';
-
-const utils = isElectron() ? window.electron.utils : null;
+    visualizerType,
+    visualizerColorMode,
+    visualizerFreqScale,
+    visualizerMode,
+} from '/@/shared/types/types';
 
 export type SidebarItemType = {
     disabled: boolean;
@@ -37,9 +37,9 @@ export type SidebarItemType = {
     route: AppRoute | string;
 };
 
-export const sidebarItems = [
+export const sidebarItems: SidebarItemType[] = [
     {
-        disabled: false,
+        disabled: true,
         id: 'Now Playing',
         label: i18n.t('page.sidebar.nowPlaying'),
         route: AppRoute.NOW_PLAYING,
@@ -66,8 +66,14 @@ export const sidebarItems = [
     {
         disabled: false,
         id: 'Artists',
-        label: i18n.t('page.sidebar.artists'),
+        label: i18n.t('page.sidebar.albumArtists'),
         route: AppRoute.LIBRARY_ALBUM_ARTISTS,
+    },
+    {
+        disabled: false,
+        id: 'Artists-all',
+        label: i18n.t('page.sidebar.artists'),
+        route: AppRoute.LIBRARY_ARTISTS,
     },
     {
         disabled: false,
@@ -77,15 +83,15 @@ export const sidebarItems = [
     },
     {
         disabled: true,
-        id: 'Folders',
-        label: i18n.t('page.sidebar.folders'),
-        route: AppRoute.LIBRARY_FOLDERS,
-    },
-    {
-        disabled: true,
         id: 'Playlists',
         label: i18n.t('page.sidebar.playlists'),
         route: AppRoute.PLAYLISTS,
+    },
+    {
+        disabled: false,
+        id: 'visualizer',
+        label: i18n.t('page.sidebar.visualizer'),
+        route: AppRoute.VISUALIZER,
     },
     {
         disabled: true,
@@ -93,24 +99,7 @@ export const sidebarItems = [
         label: i18n.t('page.sidebar.settings'),
         route: AppRoute.SETTINGS,
     },
-    {
-        disabled: false,
-        id: 'Jukebox',
-        label: i18n.t('page.sidebar.jukebox'),
-        route: AppRoute.JUKEBOX,
-    },
-    {
-        disabled: false,
-        id: 'Visualiser',
-        label: i18n.t('page.sidebar.visualiser'),
-        route: AppRoute.VISUALISER,
-    },
 ];
-
-export type SortableItem<T> = {
-    disabled: boolean;
-    id: T;
-};
 
 export enum HomeItem {
     MOST_PLAYED = 'mostPlayed',
@@ -119,51 +108,28 @@ export enum HomeItem {
     RECENTLY_PLAYED = 'recentlyPlayed',
 }
 
+export type SortableItem<T> = {
+    disabled: boolean;
+    id: T;
+};
+
 const homeItems = Object.values(HomeItem).map((item) => ({
     disabled: false,
     id: item,
 }));
 
-/* eslint-disable typescript-sort-keys/string-enum */
 export enum ArtistItem {
     BIOGRAPHY = 'biography',
-    TOP_SONGS = 'topSongs',
-    RECENT_ALBUMS = 'recentAlbums',
     COMPILATIONS = 'compilations',
+    RECENT_ALBUMS = 'recentAlbums',
     SIMILAR_ARTISTS = 'similarArtists',
+    TOP_SONGS = 'topSongs',
 }
-/* eslint-enable typescript-sort-keys/string-enum */
 
 const artistItems = Object.values(ArtistItem).map((item) => ({
     disabled: false,
     id: item,
 }));
-
-export type PersistedTableColumn = {
-    column: TableColumn;
-    extraProps?: Partial<ColDef>;
-    width: number;
-};
-
-export type DataTableProps = {
-    autoFit: boolean;
-    columns: PersistedTableColumn[];
-    followCurrentSong?: boolean;
-    rowHeight: number;
-};
-
-export type SideQueueType = 'sideQueue' | 'sideDrawerQueue';
-
-type MpvSettings = {
-    audioExclusiveMode: 'yes' | 'no';
-    audioFormat?: 's16' | 's32' | 'float';
-    audioSampleRateHz?: number;
-    gaplessAudio: 'yes' | 'no' | 'weak';
-    replayGainClip: boolean;
-    replayGainFallbackDB?: number;
-    replayGainMode: 'no' | 'track' | 'album';
-    replayGainPreampDB?: number;
-};
 
 export enum BindingActions {
     BROWSER_BACK = 'browserBack',
@@ -177,6 +143,7 @@ export enum BindingActions {
     GLOBAL_SEARCH = 'globalSearch',
     LOCAL_SEARCH = 'localSearch',
     MUTE = 'volumeMute',
+    NAVIGATE_HOME = 'navigateHome',
     NEXT = 'next',
     PAUSE = 'pause',
     PLAY = 'play',
@@ -201,16 +168,45 @@ export enum BindingActions {
     ZOOM_OUT = 'zoomOut',
 }
 
+export enum DiscordDisplayType {
+    ARTIST_NAME = 'artist',
+    FEISHIN = 'feishin',
+    SONG_NAME = 'song',
+}
+
 export enum GenreTarget {
     ALBUM = 'album',
     TRACK = 'track',
 }
 
-export type TranscodingConfig = {
-    bitrate?: number;
-    enabled: boolean;
-    format?: string;
+export type DataTableProps = {
+    autoFit: boolean;
+    columns: PersistedTableColumn[];
+    followCurrentSong?: boolean;
+    rowHeight: number;
 };
+
+export type PersistedTableColumn = {
+    column: TableColumn;
+    extraProps?: Partial<ColDef>;
+    width: number;
+};
+
+export interface SettingsSlice extends SettingsState {
+    actions: {
+        reset: () => void;
+        resetSampleRate: () => void;
+        setArtistItems: (item: SortableItem<ArtistItem>[]) => void;
+        setGenreBehavior: (target: GenreTarget) => void;
+        setHomeItems: (item: SortableItem<HomeItem>[]) => void;
+        setSettings: (data: Partial<SettingsState>) => void;
+        setSidebarItems: (items: SidebarItemType[]) => void;
+        setTable: (type: TableType, data: DataTableProps) => void;
+        setTranscodingConfig: (config: TranscodingConfig) => void;
+        toggleContextMenuItem: (item: ContextMenuItemType) => void;
+        toggleSidebarCollapseShare: () => void;
+    };
+}
 
 export interface SettingsState {
     css: {
@@ -219,21 +215,21 @@ export interface SettingsState {
     };
     discord: {
         clientId: string;
-        enableIdle: boolean;
+        displayType: DiscordDisplayType;
         enabled: boolean;
         showAsListening: boolean;
+        showPaused: boolean;
         showServerImage: boolean;
-        updateInterval: number;
     };
     font: {
         builtIn: string;
-        custom: string | null;
-        system: string | null;
+        custom: null | string;
+        system: null | string;
         type: FontType;
     };
     general: {
         accent: string;
-        albumArtRes?: number | null;
+        albumArtRes?: null | number;
         albumBackground: boolean;
         albumBackgroundBlur: number;
         artistItems: SortableItem<ArtistItem>[];
@@ -246,18 +242,20 @@ export interface SettingsState {
         homeFeature: boolean;
         homeItems: SortableItem<HomeItem>[];
         language: string;
+        lastFM: boolean;
         lastfmApiKey: string;
+        musicBrainz: boolean;
         nativeAspectRatio: boolean;
         passwordStore?: string;
         playButtonBehavior: Play;
         playerbarOpenDrawer: boolean;
         resume: boolean;
         showQueueDrawerButton: boolean;
-        sideQueueType: SideQueueType;
-        sidebarCollapseShared: boolean;
         sidebarCollapsedNavigation: boolean;
+        sidebarCollapseShared: boolean;
         sidebarItems: SidebarItemType[];
         sidebarPlaylistList: boolean;
+        sideQueueType: SideQueueType;
         skipButtons: {
             enabled: boolean;
             skipBackwardSeconds: number;
@@ -278,42 +276,34 @@ export interface SettingsState {
         globalMediaHotkeys: boolean;
     };
     lyrics: {
-        alignment: 'left' | 'center' | 'right';
+        alignment: 'center' | 'left' | 'right';
         delayMs: number;
+        enableNeteaseTranslation: boolean;
         fetch: boolean;
         follow: boolean;
         fontSize: number;
         fontSizeUnsync: number;
         gap: number;
         gapUnsync: number;
+        preferLocalLyrics: boolean;
         showMatch: boolean;
         showProvider: boolean;
         sources: LyricSource[];
         translationApiKey: string;
-        translationApiProvider: string | null;
-        translationTargetLanguage: string | null;
-    };
-    modshin: {
-        autoPlay: boolean;
-        autoPlayQueueLimit: number,
-        historyLength: number;
-        lyricAnimations: boolean;
-        lastfmApiKey: string;
-        steelseriesPort: number;
-        visualiser: VisualiserType[];
-        visualiserColorMode: VisualiserColorMode[];
-        visualiserFreqScale: VisualiserFreqScale[];
-        visualiserMode: VisualiserMode[];
+        translationApiProvider: null | string;
+        translationTargetLanguage: null | string;
     };
     playback: {
-        audioDeviceId?: string | null;
+        audioDeviceId?: null | string;
         crossfadeDuration: number;
         crossfadeStyle: CrossfadeStyle;
         mpvExtraParameters: string[];
         mpvProperties: MpvSettings;
         muted: boolean;
+        preservePitch: boolean;
         scrobble: {
             enabled: boolean;
+            notify: boolean;
             scrobbleAtDuration: number;
             scrobbleAtPercentage: number;
         };
@@ -328,7 +318,7 @@ export interface SettingsState {
         port: number;
         username: string;
     };
-    tab: 'general' | 'playback' | 'window' | 'hotkeys' | string;
+    tab: 'general' | 'hotkeys' | 'playback' | 'window' | string;
     tables: {
         albumDetail: DataTableProps;
         fullScreen: DataTableProps;
@@ -338,34 +328,39 @@ export interface SettingsState {
         songs: DataTableProps;
     };
     window: {
-        disableAutoUpdate: boolean;
         exitToTray: boolean;
         minimizeToTray: boolean;
+        preventSleepOnPlayback: boolean;
         startMinimized: boolean;
         tray: boolean;
         windowBarStyle: Platform;
     };
+    modshin: ModshinSettings;
 }
 
-export interface SettingsSlice extends SettingsState {
-    actions: {
-        reset: () => void;
-        resetSampleRate: () => void;
-        setArtistItems: (item: SortableItem<ArtistItem>[]) => void;
-        setGenreBehavior: (target: GenreTarget) => void;
-        setHomeItems: (item: SortableItem<HomeItem>[]) => void;
-        setSettings: (data: Partial<SettingsState>) => void;
-        setSidebarItems: (items: SidebarItemType[]) => void;
-        setTable: (type: TableType, data: DataTableProps) => void;
-        setTranscodingConfig: (config: TranscodingConfig) => void;
-        toggleContextMenuItem: (item: ContextMenuItemType) => void;
-        toggleSidebarCollapseShare: () => void;
-    };
-}
+export type SideQueueType = 'sideDrawerQueue' | 'sideQueue';
+
+export type TranscodingConfig = {
+    bitrate?: number;
+    enabled: boolean;
+    format?: string;
+};
+
+type MpvSettings = {
+    audioExclusiveMode: 'no' | 'yes';
+    audioFormat?: 'float' | 's16' | 's32';
+    audioSampleRateHz?: number;
+    gaplessAudio: 'no' | 'weak' | 'yes';
+    replayGainClip: boolean;
+    replayGainFallbackDB?: number;
+    replayGainMode: 'album' | 'no' | 'track';
+    replayGainPreampDB?: number;
+};
 
 // Determines the default/initial windowBarStyle value based on the current platform.
 const getPlatformDefaultWindowBarStyle = (): Platform => {
-    return utils ? (utils.isMacOS() ? Platform.MACOS : Platform.WINDOWS) : Platform.WEB;
+    // Prefer native window bar
+    return Platform.LINUX;
 };
 
 const platformDefaultWindowBarStyle: Platform = getPlatformDefaultWindowBarStyle();
@@ -377,14 +372,14 @@ const initialState: SettingsState = {
     },
     discord: {
         clientId: '1165957668758900787',
-        enableIdle: false,
+        displayType: DiscordDisplayType.FEISHIN,
         enabled: false,
         showAsListening: false,
+        showPaused: true,
         showServerImage: false,
-        updateInterval: 15,
     },
     font: {
-        builtIn: 'Inter',
+        builtIn: 'Poppins',
         custom: null,
         system: null,
         type: FontType.BUILT_IN,
@@ -395,7 +390,7 @@ const initialState: SettingsState = {
         albumBackground: false,
         albumBackgroundBlur: 6,
         artistItems,
-        buttonSize: 20,
+        buttonSize: 15,
         disabledContextMenu: {},
         doubleClickQueueAll: true,
         externalLinks: true,
@@ -404,18 +399,20 @@ const initialState: SettingsState = {
         homeFeature: true,
         homeItems,
         language: 'en',
+        lastFM: true,
         lastfmApiKey: '',
+        musicBrainz: true,
         nativeAspectRatio: false,
         passwordStore: undefined,
         playButtonBehavior: Play.NOW,
         playerbarOpenDrawer: false,
-        resume: false,
+        resume: true,
         showQueueDrawerButton: false,
-        sideQueueType: 'sideQueue',
-        sidebarCollapseShared: false,
         sidebarCollapsedNavigation: true,
+        sidebarCollapseShared: false,
         sidebarItems,
         sidebarPlaylistList: true,
+        sideQueueType: 'sideQueue',
         skipButtons: {
             enabled: false,
             skipBackwardSeconds: 5,
@@ -425,7 +422,7 @@ const initialState: SettingsState = {
         themeDark: AppTheme.DEFAULT_DARK,
         themeLight: AppTheme.DEFAULT_LIGHT,
         volumeWheelStep: 5,
-        volumeWidth: 60,
+        volumeWidth: 70,
         zoomFactor: 100,
     },
     hotkeys: {
@@ -440,6 +437,7 @@ const initialState: SettingsState = {
             favoritePreviousToggle: { allowGlobal: true, hotkey: '', isGlobal: false },
             globalSearch: { allowGlobal: false, hotkey: 'mod+k', isGlobal: false },
             localSearch: { allowGlobal: false, hotkey: 'mod+f', isGlobal: false },
+            navigateHome: { allowGlobal: false, hotkey: '', isGlobal: false },
             next: { allowGlobal: true, hotkey: '', isGlobal: false },
             pause: { allowGlobal: true, hotkey: '', isGlobal: false },
             play: { allowGlobal: true, hotkey: '', isGlobal: false },
@@ -464,35 +462,25 @@ const initialState: SettingsState = {
             zoomIn: { allowGlobal: true, hotkey: '', isGlobal: false },
             zoomOut: { allowGlobal: true, hotkey: '', isGlobal: false },
         },
-        globalMediaHotkeys: true,
+        globalMediaHotkeys: false,
     },
     lyrics: {
         alignment: 'center',
         delayMs: 0,
+        enableNeteaseTranslation: false,
         fetch: false,
         follow: true,
-        fontSize: 46,
-        fontSizeUnsync: 20,
-        gap: 5,
-        gapUnsync: 0,
+        fontSize: 24,
+        fontSizeUnsync: 24,
+        gap: 24,
+        gapUnsync: 24,
+        preferLocalLyrics: true,
         showMatch: true,
         showProvider: true,
-        sources: [],
+        sources: [LyricSource.NETEASE, LyricSource.LRCLIB],
         translationApiKey: '',
         translationApiProvider: '',
         translationTargetLanguage: 'en',
-    },
-    modshin: {
-        autoPlay: true,
-        autoPlayQueueLimit: 5,
-        historyLength: 10000,
-        lyricAnimations: true,
-        steelseriesPort: 0,
-        lastfmApiKey: '',
-        visualiser: [VisualiserType.BAR_GRAPH],
-        visualiserColorMode: [VisualiserColorMode.GRADIENT],
-        visualiserFreqScale: [VisualiserFreqScale.LINEAR],
-        visualiserMode: [VisualiserMode.FIVE],
     },
     playback: {
         audioDeviceId: undefined,
@@ -510,8 +498,10 @@ const initialState: SettingsState = {
             replayGainPreampDB: 0,
         },
         muted: false,
+        preservePitch: true,
         scrobble: {
             enabled: true,
+            notify: false,
             scrobbleAtDuration: 240,
             scrobbleAtPercentage: 75,
         },
@@ -546,15 +536,7 @@ const initialState: SettingsState = {
                     width: 100,
                 },
                 {
-                    column: TableColumn.BIT_RATE,
-                    width: 300,
-                },
-                {
                     column: TableColumn.PLAY_COUNT,
-                    width: 100,
-                },
-                {
-                    column: TableColumn.PLAY_COUNT_WORLD,
                     width: 100,
                 },
                 {
@@ -692,16 +674,31 @@ const initialState: SettingsState = {
         },
     },
     window: {
-        disableAutoUpdate: false,
         exitToTray: false,
         minimizeToTray: false,
+        preventSleepOnPlayback: false,
         startMinimized: false,
         tray: true,
         windowBarStyle: platformDefaultWindowBarStyle,
     },
+    modshin: {
+        visualizer: 'BAR_GRAPH',
+        visualizerColorMode: 'GRADIENT',
+        visualizerFreqScale: 'LINEAR',
+        visualizerMode: 'THREE',
+        autoPlay: true,
+        autoPlayTargetCount: 5, // desired trailing auto-added songs
+        autoPlayOverfetch: 50, // multiplier for recommendation fetch (dedupe buffer)
+        autoPlayIntervalSeconds: 15, // periodic background fill interval
+        autoPlayShowAddToast: true, // show toast when songs added
+        autoPlayShowErrorToast: true, // show toast on fetch error
+        lyricAnimationStyle: 'scale',
+        lyricGlowStrength: 0.8, // 0.0 - 1.0 user adjustable intensity multiplier
+        steelseriesPort: 0,
+    },
 };
 
-export const useSettingsStore = create<SettingsSlice>()(
+export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
     persist(
         devtools(
             immer((set, get) => ({
@@ -776,16 +773,131 @@ export const useSettingsStore = create<SettingsSlice>()(
         ),
         {
             merge: mergeOverridingColumns,
+            migrate(persistedState, version) {
+                if (version === 8) {
+                    const state = persistedState as SettingsSlice;
+                    state.general.sidebarItems = state.general.sidebarItems.filter(
+                        (item) => item.id !== 'Folders',
+                    );
+                    state.general.sidebarItems.push({
+                        disabled: false,
+                        id: 'Artists-all',
+                        label: i18n.t('page.sidebar.artists'),
+                        route: AppRoute.LIBRARY_ARTISTS,
+                    });
+                }
+                // Modshin: ensure single Settings item and presence of visualizer
+                try {
+                    const s = persistedState as SettingsSlice;
+                    if (s?.general?.sidebarItems) {
+                        let seenSettings = false;
+                        s.general.sidebarItems = s.general.sidebarItems.filter((item) => {
+                            if (item.id === 'Settings') {
+                                if (seenSettings) return false;
+                                seenSettings = true;
+                            }
+                            return true;
+                        });
+                        // Ensure visualizer present right after Now Playing (if exists) otherwise at start
+                        if (!s.general.sidebarItems.find((i) => i.id === 'visualizer')) {
+                            const nowPlayingIndex = s.general.sidebarItems.findIndex(
+                                (i) => i.id === 'Now Playing',
+                            );
+                            const insertAt = nowPlayingIndex >= 0 ? nowPlayingIndex + 1 : 0;
+                            s.general.sidebarItems.splice(insertAt, 0, {
+                                disabled: false,
+                                id: 'visualizer',
+                                label: i18n.t('page.sidebar.visualizer'),
+                                route: AppRoute.VISUALIZER,
+                            });
+                        }
+                    }
+                } catch (e) {
+                    // swallow migration errors to avoid breaking load
+                }
+
+                // Version 10 migration: normalize Modshin visualizer settings to enum VALUE labels
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const mapEnum = (enu: Record<string, string>, raw: string | undefined) => {
+                            if (!raw) return raw as any;
+                            const values = Object.values(enu);
+                            if (values.includes(raw)) return raw; // already a value
+                            if ((enu as any)[raw]) return (enu as any)[raw]; // key -> value
+                            return raw; // leave unknowns
+                        };
+                        st.modshin.visualizer = mapEnum((visualizerType as any), st.modshin.visualizer);
+                        st.modshin.visualizerColorMode = mapEnum((visualizerColorMode as any), st.modshin.visualizerColorMode);
+                        st.modshin.visualizerFreqScale = mapEnum((visualizerFreqScale as any), st.modshin.visualizerFreqScale);
+                        st.modshin.visualizerMode = mapEnum((visualizerMode as any), st.modshin.visualizerMode);
+                    }
+                } catch (e) {
+                    // ignore migration errors
+                }
+
+                // Version 11 migration: lyricAnimations (boolean) -> lyricAnimationStyle (enum)
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const anyMod: any = st.modshin;
+                        if (anyMod.lyricAnimations !== undefined && anyMod.lyricAnimationStyle === undefined) {
+                            const enabled = !!anyMod.lyricAnimations;
+                            anyMod.lyricAnimationStyle = enabled ? 'chars' : 'none';
+                            delete anyMod.lyricAnimations;
+                        }
+                        if (!anyMod.lyricAnimationStyle) {
+                            anyMod.lyricAnimationStyle = 'scale';
+                        }
+                    }
+                } catch (e) {
+                    // ignore migration errors
+                }
+
+                // Version 12 migration: introduce lyricGlowStrength (default 0.8)
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin && (st.modshin as any).lyricGlowStrength === undefined) {
+                        (st.modshin as any).lyricGlowStrength = 0.8;
+                    }
+                } catch (e) {}
+
+                // Version 13 migration: introduce autoPlayTargetCount (default 5) & autoPlayOverfetch (default 3)
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const anyMod: any = st.modshin;
+                        if (anyMod.autoPlayTargetCount === undefined) anyMod.autoPlayTargetCount = 5;
+                        if (anyMod.autoPlayOverfetch === undefined) anyMod.autoPlayOverfetch = 3;
+                    }
+                } catch (e) {}
+
+                // Version 14 migration: introduce autoPlayIntervalSeconds (default 60)
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const anyMod: any = st.modshin;
+                        if (anyMod.autoPlayIntervalSeconds === undefined) anyMod.autoPlayIntervalSeconds = 60;
+                    }
+                } catch (e) {}
+
+                // Version 15 migration: introduce autoPlayShowAddToast & autoPlayShowErrorToast (both default true)
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const anyMod: any = st.modshin;
+                        if (anyMod.autoPlayShowAddToast === undefined) anyMod.autoPlayShowAddToast = true;
+                        if (anyMod.autoPlayShowErrorToast === undefined) anyMod.autoPlayShowErrorToast = true;
+                    }
+                } catch (e) {}
+
+                return persistedState;
+            },
             name: 'store_settings',
-            version: 8,
+            version: 15,
         },
     ),
 );
-
-export const modshinSettings = () => {
-    // return an always up-to-date version of the settings
-    return useSettingsStore.getState().modshin;
-};
 
 export const useSettingsStoreActions = () => useSettingsStore((state) => state.actions);
 
@@ -795,8 +907,6 @@ export const useTableSettings = (type: TableType) =>
     useSettingsStore((state) => state.tables[type]);
 
 export const useGeneralSettings = () => useSettingsStore((state) => state.general, shallow);
-
-export const useModshinSettings = () => useSettingsStore((state) => state.modshin, shallow);
 
 export const usePlaybackType = () =>
     useSettingsStore((state) => {
@@ -825,6 +935,24 @@ export const useRemoteSettings = () => useSettingsStore((state) => state.remote,
 
 export const useFontSettings = () => useSettingsStore((state) => state.font, shallow);
 
-export const useDiscordSetttings = () => useSettingsStore((state) => state.discord, shallow);
+export const useDiscordSettings = () => useSettingsStore((state) => state.discord, shallow);
 
 export const useCssSettings = () => useSettingsStore((state) => state.css, shallow);
+
+export interface ModshinSettings {
+    visualizer: string;
+    visualizerColorMode: string;
+    visualizerFreqScale: string;
+    visualizerMode: string;
+    autoPlay: boolean;
+    autoPlayTargetCount?: number; // desired number of trailing auto-added songs
+    autoPlayOverfetch?: number; // multiplier for fetch count vs needed
+    autoPlayIntervalSeconds?: number; // periodic fill interval seconds
+    autoPlayShowAddToast?: boolean; // show success toast
+    autoPlayShowErrorToast?: boolean; // show error toast
+    lyricAnimationStyle?: string; // none | scale | chars | karaoke
+    lyricGlowStrength?: number; // 0-1 multiplier for glow intensity
+    steelseriesPort?: number;
+}
+
+export const useModshinSettings = () => useSettingsStore((s) => s.modshin, shallow);

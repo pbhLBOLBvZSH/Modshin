@@ -1,16 +1,18 @@
-import { useMemo, useEffect } from 'react';
-import { Center } from '@mantine/core';
 import isElectron from 'is-electron';
+import { useEffect, useMemo } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+
+import { useServerAuthenticated } from '/@/renderer/hooks/use-server-authenticated';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, useSetPlayerFallback } from '/@/renderer/store';
-import { Spinner, toast } from '/@/renderer/components';
-import { useServerAuthenticated } from '/@/renderer/hooks/use-server-authenticated';
-import { AuthState } from '/@/renderer/types';
+import { Center } from '/@/shared/components/center/center';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+import { toast } from '/@/shared/components/toast/toast';
+import { AuthState } from '/@/shared/types/types';
 
-const ipc = isElectron() ? window.electron.ipc : null;
-const utils = isElectron() ? window.electron.utils : null;
-const mpvPlayerListener = isElectron() ? window.electron.mpvPlayerListener : null;
+const ipc = isElectron() ? window.api.ipc : null;
+const utils = isElectron() ? window.api.utils : null;
+const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
 
 export const AppOutlet = () => {
     const currentServer = useCurrentServer();
@@ -43,22 +45,14 @@ export const AppOutlet = () => {
 
     if (authState === AuthState.LOADING) {
         return (
-            <Center
-                h="100vh"
-                w="100%"
-            >
+            <Center h="100vh" w="100%">
                 <Spinner container />
             </Center>
         );
     }
 
     if (isActionsRequired || authState === AuthState.INVALID) {
-        return (
-            <Navigate
-                replace
-                to={AppRoute.ACTION_REQUIRED}
-            />
-        );
+        return <Navigate replace to={AppRoute.ACTION_REQUIRED} />;
     }
 
     return <Outlet />;

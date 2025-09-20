@@ -1,9 +1,9 @@
-import { useEffect, useCallback, useState, useRef } from 'react';
-import { QueueSong, ServerType } from '/@/renderer/api/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { useSendScrobble } from '/@/renderer/features/player/mutations/scrobble-mutation';
-import { usePlayerStore } from '/@/renderer/store';
-import { usePlaybackSettings } from '/@/renderer/store/settings.store';
-import { PlayerStatus } from '/@/renderer/types';
+import { useAppStore, usePlaybackSettings, usePlayerStore } from '/@/renderer/store';
+import { QueueSong, ServerType } from '/@/shared/types/domain-types';
+import { PlayerStatus } from '/@/shared/types/types';
 
 /*
  Scrobble Conditions (match any):
@@ -33,6 +33,10 @@ Progress Events (Jellyfin only):
     - Sends the 'progress' scrobble event on an interval
 */
 
+type PlayerEvent = [PlayerStatus, number];
+
+type SongEvent = [QueueSong | undefined, number, 1 | 2];
+
 const checkScrobbleConditions = (args: {
     scrobbleAtDurationMs: number;
     scrobbleAtPercentage: number;
@@ -54,13 +58,14 @@ const checkScrobbleConditions = (args: {
 export const useScrobble = () => {
     const scrobbleSettings = usePlaybackSettings().scrobble;
     const isScrobbleEnabled = scrobbleSettings?.enabled;
+    const isPrivateModeEnabled = useAppStore().privateMode;
     const sendScrobble = useSendScrobble();
 
     const [isCurrentSongScrobbled, setIsCurrentSongScrobbled] = useState(false);
 
     const handleScrobbleFromSeek = useCallback(
         (currentTime: number) => {
-            if (!isScrobbleEnabled) return;
+            if (!isScrobbleEnabled || isPrivateModeEnabled) return;
 
             const currentSong = usePlayerStore.getState().current.song;
 
@@ -79,26 +84,50 @@ export const useScrobble = () => {
                 serverId: currentSong?.serverId,
             });
         },
-        [isScrobbleEnabled, sendScrobble],
+        [isScrobbleEnabled, isPrivateModeEnabled, sendScrobble],
     );
 
-    const progressIntervalId = useRef<ReturnType<typeof setInterval> | null>(null);
-    const songChangeTimeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const progressIntervalId = useRef<null | ReturnType<typeof setInterval>>(null);
+    const songChangeTimeoutId = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const notifyTimeoutId = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
     const handleScrobbleFromSongChange = useCallback(
-        (
-            current: (QueueSong | number | undefined)[],
-            previous: (QueueSong | number | undefined)[],
-        ) => {
-            if (!isScrobbleEnabled) return;
+        (current: SongEvent, previous: SongEvent) => {
+            if (scrobbleSettings?.notify && current[0]?.id) {
+                clearTimeout(notifyTimeoutId.current);
+                const currentSong = current[0];
+
+                // Set a delay so that quickly (within a second) switching songs doesn't trigger multiple
+                // notifications
+                notifyTimeoutId.current = setTimeout(() => {
+                    // Only trigger if the song changed, or the player changed. This should be the case
+                    // anyways, but who knows
+                    if (
+                        currentSong.uniqueId !== previous[0]?.uniqueId ||
+                        current[2] !== previous[2]
+                    ) {
+                        const artists =
+                            currentSong.artists?.length > 0
+                                ? currentSong.artists.map((artist) => artist.name).join(' · ')
+                                : currentSong.artistName;
+
+                        new Notification(`${currentSong.name}`, {
+                            body: `${artists}\n${currentSong.album}`,
+                            icon: currentSong.imageUrl || undefined,
+                        });
+                    }
+                }, 1000);
+            }
+
+            if (!isScrobbleEnabled || isPrivateModeEnabled) return;
 
             if (progressIntervalId.current) {
                 clearInterval(progressIntervalId.current);
                 progressIntervalId.current = null;
             }
 
-            // const currentSong = current[0] as QueueSong | undefined;
-            const previousSong = previous[0] as QueueSong;
-            const previousSongTimeSec = previous[1] as number;
+            const previousSong = previous[0];
+            const previousSongTimeSec = previous[1];
 
             // Send completion scrobble when song changes and a previous song exists
             if (previousSong?.id) {
@@ -132,9 +161,9 @@ export const useScrobble = () => {
             setIsCurrentSongScrobbled(false);
 
             // Use a timeout to prevent spamming the server with scrobble events when switching through songs quickly
-            clearTimeout(songChangeTimeoutId.current as ReturnType<typeof setTimeout>);
+            clearTimeout(songChangeTimeoutId.current);
             songChangeTimeoutId.current = setTimeout(() => {
-                const currentSong = current[0] as QueueSong | undefined;
+                const currentSong = current[0];
                 // Get the current status from the state, not variable. This is because
                 // of a timing issue where, when playing the first track, the first
                 // event is song, and then the event is play
@@ -168,9 +197,11 @@ export const useScrobble = () => {
             }, 2000);
         },
         [
-            isScrobbleEnabled,
+            scrobbleSettings?.notify,
             scrobbleSettings?.scrobbleAtDuration,
             scrobbleSettings?.scrobbleAtPercentage,
+            isScrobbleEnabled,
+            isPrivateModeEnabled,
             isCurrentSongScrobbled,
             sendScrobble,
             handleScrobbleFromSeek,
@@ -178,11 +209,8 @@ export const useScrobble = () => {
     );
 
     const handleScrobbleFromStatusChange = useCallback(
-        (
-            current: (PlayerStatus | number | undefined)[],
-            previous: (PlayerStatus | number | undefined)[],
-        ) => {
-            if (!isScrobbleEnabled) return;
+        (current: PlayerEvent, previous: PlayerEvent) => {
+            if (!isScrobbleEnabled || isPrivateModeEnabled) return;
 
             const currentSong = usePlayerStore.getState().current.song;
 
@@ -193,8 +221,8 @@ export const useScrobble = () => {
                     ? usePlayerStore.getState().current.time * 1e7
                     : undefined;
 
-            const currentStatus = current[0] as PlayerStatus;
-            const currentTimeSec = current[1] as number;
+            const currentStatus = current[0];
+            const currentTimeSec = current[1];
 
             // Whenever the player is restarted, send a 'start' scrobble
             if (currentStatus === PlayerStatus.PLAYING) {
@@ -234,12 +262,12 @@ export const useScrobble = () => {
                 });
 
                 if (progressIntervalId.current) {
-                    clearInterval(progressIntervalId.current as ReturnType<typeof setInterval>);
+                    clearInterval(progressIntervalId.current);
                     progressIntervalId.current = null;
                 }
             } else {
                 const isLastTrackInQueue = usePlayerStore.getState().actions.checkIsLastTrack();
-                const previousTimeSec = previous[1] as number;
+                const previousTimeSec = previous[1];
 
                 // If not already scrobbled, send a 'submission' scrobble if conditions are met
                 const shouldSubmitScrobble = checkScrobbleConditions({
@@ -266,6 +294,7 @@ export const useScrobble = () => {
         },
         [
             isScrobbleEnabled,
+            isPrivateModeEnabled,
             sendScrobble,
             handleScrobbleFromSeek,
             scrobbleSettings?.scrobbleAtDuration,
@@ -279,7 +308,7 @@ export const useScrobble = () => {
     // need to perform another check to see if the scrobble conditions are met
     const handleScrobbleFromSongRestart = useCallback(
         (currentTime: number) => {
-            if (!isScrobbleEnabled) return;
+            if (!isScrobbleEnabled || isPrivateModeEnabled) return;
 
             const currentSong = usePlayerStore.getState().current.song;
 
@@ -322,6 +351,7 @@ export const useScrobble = () => {
         },
         [
             isScrobbleEnabled,
+            isPrivateModeEnabled,
             scrobbleSettings?.scrobbleAtDuration,
             scrobbleSettings?.scrobbleAtPercentage,
             isCurrentSongScrobbled,
@@ -331,7 +361,7 @@ export const useScrobble = () => {
 
     useEffect(() => {
         const unsubSongChange = usePlayerStore.subscribe(
-            (state) => [state.current.song, state.current.time, state.current.player],
+            (state): SongEvent => [state.current.song, state.current.time, state.current.player],
             handleScrobbleFromSongChange,
             {
                 // We need the current time to check the scrobble condition, but we only want to
@@ -342,16 +372,18 @@ export const useScrobble = () => {
                 //    a single track on repeat one, or one track added to the queue
                 //    multiple times in a row and playback goes normally (no next/previous)
                 equalityFn: (a, b) =>
-                    (a[0] as QueueSong)?.uniqueId === (b[0] as QueueSong)?.uniqueId &&
+                    // compute whether the song changed
+                    a[0]?.uniqueId === b[0]?.uniqueId &&
+                    // compute whether the same player: relevant for repeat one and repeat all (one track)
                     a[2] === b[2],
             },
         );
 
         const unsubStatusChange = usePlayerStore.subscribe(
-            (state) => [state.current.status, state.current.time],
+            (state): PlayerEvent => [state.current.status, state.current.time],
             handleScrobbleFromStatusChange,
             {
-                equalityFn: (a, b) => (a[0] as PlayerStatus) === (b[0] as PlayerStatus),
+                equalityFn: (a, b) => a[0] === b[0],
             },
         );
 

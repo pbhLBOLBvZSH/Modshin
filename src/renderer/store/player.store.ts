@@ -1,31 +1,62 @@
-/* eslint-disable promise/always-return */
-import axios from 'axios';
-import { use } from 'i18next';
 import map from 'lodash/map';
 import merge from 'lodash/merge';
+import random from 'lodash/random';
 import shuffle from 'lodash/shuffle';
 import { nanoid } from 'nanoid/non-secure';
-import { create } from 'zustand';
 import { devtools, persist, subscribeWithSelector } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { shallow } from 'zustand/shallow';
-import { QueueSong } from '/@/renderer/api/types';
-import { PlayerStatus, PlayerRepeat, PlayerShuffle, Play, AutoPlayQueueState } from '/@/renderer/types';
-import { getMostSimilarSong } from '/@/renderer/features/similar-songs/queries/similar-song-queries';
-import { joinSyncPlay } from '/@/renderer/features/sync-play/queries/sync-play-queries';
-import { modshinSettings } from '/@/renderer/store';
+import { createWithEqualityFn } from 'zustand/traditional';
+
+import { PlayerData, QueueData, QueueSong } from '/@/shared/types/domain-types';
+import { Play, PlayerRepeat, PlayerShuffle, PlayerStatus } from '/@/shared/types/types';
+
+export interface PlayerSlice extends PlayerState {
+    actions: {
+        addToQueue: (args: {
+            initialIndex?: number;
+            playType: Play;
+            songs: QueueSong[];
+        }) => PlayerData;
+        autoNext: () => PlayerData;
+        checkIsFirstTrack: () => boolean;
+        checkIsLastTrack: (type?: 'next' | 'prev') => boolean;
+        clearQueue: () => PlayerData;
+        getPlayerData: () => PlayerData;
+        getQueueData: () => QueueData;
+        incrementPlayCount: (ids: string[]) => string[];
+        moveToBottomOfQueue: (uniqueIds: string[]) => PlayerData;
+        moveToNextOfQueue: (uniqueIds: string[]) => PlayerData;
+        moveToTopOfQueue: (uniqueIds: string[]) => PlayerData;
+        next: () => PlayerData;
+        pause: () => void;
+        play: () => void;
+        player1: () => QueueSong | undefined;
+        player2: () => QueueSong | undefined;
+        previous: () => PlayerData;
+        removeFromQueue: (uniqueIds: string[]) => PlayerData;
+        reorderQueue: (rowUniqueIds: string[], afterUniqueId?: string) => PlayerData;
+        restoreQueue: (data: Partial<PlayerState>) => PlayerData;
+        setCurrentIndex: (index: number) => PlayerData;
+        setCurrentSpeed: (speed: number) => void;
+        setCurrentTime: (time: number, seek?: boolean) => void;
+        setCurrentTrack: (uniqueId: string) => PlayerData;
+        setFallback: (fallback: boolean | null) => boolean;
+        setFavorite: (ids: string[], favorite: boolean) => string[];
+        setMuted: (muted: boolean) => void;
+        setRating: (ids: string[], rating: null | number) => string[];
+        setRepeat: (type: PlayerRepeat) => PlayerData;
+        setShuffle: (type: PlayerShuffle) => PlayerData;
+        setShuffledIndex: (index: number) => PlayerData;
+        setStore: (data: Partial<PlayerState>) => void;
+        setVolume: (volume: number) => void;
+        shuffleQueue: () => PlayerData;
+    };
+}
 
 export interface PlayerState {
     current: {
-        didModInit: boolean;
-        history: Array<QueueSong>;
-        historyIndex: number;
-        autoPlayQueueSize: number;
-        autoPlayQueueState: AutoPlayQueueState;
         index: number;
-        inPlaylist: boolean;
-        isSyncPlay: boolean;
-        isSyncPlayHost: boolean;
         nextIndex: number;
         player: 1 | 2;
         previousIndex: number;
@@ -49,77 +80,7 @@ export interface PlayerState {
     volume: number;
 }
 
-export interface PlayerData {
-    current: {
-        index: number;
-        nextIndex?: number;
-        player: 1 | 2;
-        previousIndex?: number;
-        shuffledIndex: number;
-        song?: QueueSong;
-        status: PlayerStatus;
-    };
-    player1?: QueueSong;
-    player2?: QueueSong;
-    queue: QueueData;
-}
-
-export interface QueueData {
-    current?: QueueSong;
-    length: number;
-    next?: QueueSong;
-    previous?: QueueSong;
-}
-
-export interface PlayerSlice extends PlayerState {
-    actions: {
-        addToQueue: (args: {
-            initialIndex: number;
-            playType: Play;
-            songs: QueueSong[];
-        }) => PlayerData;
-        autoNext: () => PlayerData;
-        backtraceHistory: () => void;
-        checkIsFirstTrack: () => boolean;
-        checkIsLastTrack: (type?: 'next' | 'prev') => boolean;
-        clearQueue: () => PlayerData;
-        getPlayerData: () => PlayerData;
-        getQueueData: () => QueueData;
-        incrementPlayCount: (ids: string[]) => string[];
-        modsInit: () => void;
-        moveToBottomOfQueue: (uniqueIds: string[]) => PlayerData;
-        moveToNextOfQueue: (uniqueIds: string[]) => PlayerData;
-        moveToTopOfQueue: (uniqueIds: string[]) => PlayerData;
-        next: () => PlayerData;
-        onSongPlay: (song: QueueSong) => void;
-        pause: () => void;
-        play: () => void;
-        player1: () => QueueSong | undefined;
-        player2: () => QueueSong | undefined;
-        previous: () => PlayerData;
-        removeFromQueue: (uniqueIds: string[]) => PlayerData;
-        reorderQueue: (rowUniqueIds: string[], afterUniqueId?: string) => PlayerData;
-        restoreQueue: (data: Partial<PlayerState>) => PlayerData;
-        setCurrentIndex: (index: number) => PlayerData;
-        setCurrentSpeed: (speed: number) => void;
-        setCurrentTime: (time: number, seek?: boolean) => void;
-        setCurrentTrack: (uniqueId: string) => PlayerData;
-        setFallback: (fallback: boolean | null) => boolean;
-        setFavorite: (ids: string[], favorite: boolean) => string[];
-        setMuted: (muted: boolean) => void;
-        setRating: (ids: string[], rating: number | null) => string[];
-        setRepeat: (type: PlayerRepeat) => PlayerData;
-        setShuffle: (type: PlayerShuffle) => PlayerData;
-        setShuffledIndex: (index: number) => PlayerData;
-        setStore: (data: Partial<PlayerState>) => void;
-        setVolume: (volume: number) => void;
-        shuffleQueue: () => PlayerData;
-        syncPlayStart: (group: any) => void;
-        syncPlayStop: () => void;
-    };
-}
-
-export const usePlayerStore = create<PlayerSlice>()(
+export const usePlayerStore = createWithEqualityFn<PlayerSlice>()(
     subscribeWithSelector(
         persist(
             devtools(
@@ -132,19 +93,30 @@ export const usePlayerStore = create<PlayerSlice>()(
                                 uniqueId: nanoid(),
                             }));
 
-                            // If the queue is empty, next/last should behave the same as now
                             if (playType === Play.SHUFFLE) {
-                                const songs = shuffle(songsToAddToQueue);
-                                const initialSong = songs[0];
+                                let shuffled: QueueSong[];
+
+                                if (
+                                    initialIndex !== undefined &&
+                                    initialIndex < songsToAddToQueue.length
+                                ) {
+                                    const removed = songsToAddToQueue.splice(initialIndex, 1);
+                                    const restShuffled = shuffle(songsToAddToQueue);
+                                    shuffled = removed.concat(restShuffled);
+                                } else {
+                                    shuffled = shuffle(songsToAddToQueue);
+                                }
+
+                                const initialSong = shuffled[0];
 
                                 if (get().shuffle === PlayerShuffle.TRACK) {
                                     const shuffledIds = [
                                         initialSong.uniqueId,
-                                        ...shuffle(songs.slice(1).map((song) => song.uniqueId)),
+                                        ...shuffle(shuffled.slice(1).map((song) => song.uniqueId)),
                                     ];
 
                                     set((state) => {
-                                        state.queue.default = songs;
+                                        state.queue.default = shuffled;
                                         state.queue.shuffled = shuffledIds;
                                         state.current.time = 0;
                                         state.current.player = 1;
@@ -154,7 +126,7 @@ export const usePlayerStore = create<PlayerSlice>()(
                                     });
                                 } else {
                                     set((state) => {
-                                        state.queue.default = songs;
+                                        state.queue.default = shuffled;
                                         state.queue.shuffled = [];
                                         state.current.time = 0;
                                         state.current.player = 1;
@@ -171,9 +143,16 @@ export const usePlayerStore = create<PlayerSlice>()(
                             const queue = get().queue.default;
                             const { shuffledIndex } = get().current;
 
+                            // If the queue is empty, next/last should behave the same as now
                             if (playType === Play.NOW || queue.length === 0) {
-                                const index = initialIndex || 0;
                                 if (get().shuffle === PlayerShuffle.TRACK) {
+                                    // If the initial index is specified (double click), use that for
+                                    // shuffle start. Otherwise (e.g., big play button), use random start.
+                                    const index =
+                                        initialIndex !== undefined
+                                            ? initialIndex
+                                            : random(0, songsToAddToQueue.length - 1, false);
+
                                     const initialSong = songsToAddToQueue[index];
                                     const queueCopy = [...songsToAddToQueue];
 
@@ -200,6 +179,7 @@ export const usePlayerStore = create<PlayerSlice>()(
                                         state.current.song = initialSong;
                                     });
                                 } else {
+                                    const index = initialIndex || 0;
                                     set((state) => {
                                         state.queue.default = songsToAddToQueue;
                                         state.current.time = 0;
@@ -266,28 +246,8 @@ export const usePlayerStore = create<PlayerSlice>()(
                             return get().actions.getPlayerData();
                         },
                         autoNext: () => {
-                            console.log('Autonext');
                             const isLastTrack = get().actions.checkIsLastTrack();
                             const { repeat } = get();
-
-                            const currentSong = get().current.song;
-                            if (currentSong) get().actions.onSongPlay(currentSong);
-
-                            if (
-                                isLastTrack &&
-                                repeat === PlayerRepeat.NONE &&
-                                !modshinSettings().autoPlay
-                            ) {
-                                console.log("We've reached the end, theres no repeat, theres no autoplay.");
-                                set((state) => {
-                                    state.current.status = PlayerStatus.PAUSED;
-                                    state.current.time = 0;
-                                    state.current.song = currentSong;
-                                    state.current.inPlaylist = false;
-                                });
-                                get().actions.pause();
-                                return get().actions.getPlayerData();
-                            }
 
                             if (repeat === PlayerRepeat.ONE) {
                                 const nextIndex = get().current.index;
@@ -335,36 +295,19 @@ export const usePlayerStore = create<PlayerSlice>()(
                                     state.current.player = state.current.player === 1 ? 2 : 1;
                                     state.current.song = get().queue.default[nextIndex];
                                     state.queue.previousNode = get().current.song;
-                               });
+                                });
+                            }
+
+                            if (isLastTrack && repeat === PlayerRepeat.NONE) {
+                                set((state) => {
+                                    state.current.time = 0;
+                                    state.current.status = PlayerStatus.PAUSED;
+                                });
                             }
 
                             return get().actions.getPlayerData();
                         },
-                        backtraceHistory: () => {
-                            console.log(
-                                `We have ${get().current.historyIndex} songs left in history`,
-                            );
-                            const song = get().current.history[get().current.historyIndex - 2];
-                            const song2 = get().current.history[get().current.historyIndex - 3];
-
-                            console.log(get().current.history);
-                            if (!song) return;
-                            console.log(`Going back to song: `, song);
-
-                            set((state) => {
-                                state.current.history.pop();
-                                state.current.historyIndex -= 1;
-                                state.current.index = 0;
-                                state.current.song = song;
-                                state.queue.previousNode = song2;
-                                state.current.time = 0;
-                                state.current.player = 1;
-                                state.current.status = PlayerStatus.PLAYING;
-                                state.queue.default = [song];
-                            });
-                        },
                         checkIsFirstTrack: () => {
-                            if (!get().current.inPlaylist) return false;
                             const currentIndex =
                                 get().shuffle === PlayerShuffle.TRACK
                                     ? get().current.shuffledIndex
@@ -391,7 +334,6 @@ export const usePlayerStore = create<PlayerSlice>()(
                                 state.queue.sorted = [];
                                 state.current.index = 0;
                                 state.current.shuffledIndex = 0;
-                                state.current.autoPlayQueueSize = 0;
                                 state.current.player = 1;
                                 state.current.song = undefined;
                             });
@@ -547,7 +489,7 @@ export const usePlayerStore = create<PlayerSlice>()(
                         },
                         incrementPlayCount: (ids) => {
                             const { default: queue } = get().queue;
-                            const foundUniqueIds = [];
+                            const foundUniqueIds: string[] = [];
 
                             for (const id of ids) {
                                 const foundIndex = queue.findIndex((song) => song.id === id);
@@ -569,166 +511,6 @@ export const usePlayerStore = create<PlayerSlice>()(
                             }
 
                             return foundUniqueIds;
-                        },
-                        modsInit: () => {
-                            if (get().current.didModInit) return;
-                            console.log("Initializing player store's mods");
-                            const historyLimit = modshinSettings().historyLength;
-                            console.log('historyLimit', historyLimit);
-                            set((state) => {
-                                state.current.didModInit = true;
-                            });
-
-                            (async () => {
-                                try {
-                                    const port = modshinSettings().steelseriesPort;
-                                    if (!port) return;
-                                    console.log(
-                                        'Registering modshin with SteelSeries on port',
-                                        port,
-                                    );
-
-                                    const register = {
-                                        game: 'MODSHIN',
-                                        game_display_name: 'Modshin',
-                                    };
-
-                                    const registerEvent = {
-                                        event: 'PROGRESS',
-                                        game: 'MODSHIN',
-                                        handlers: [
-                                            {
-                                                color: {
-                                                    gradient: {
-                                                        hundred: { blue: 128, green: 0, red: 128 },
-                                                        zero: { blue: 128, green: 0, red: 128 },
-                                                    },
-                                                },
-                                                'device-type': 'rgb-per-key-zones',
-                                                mode: 'percent',
-                                                zone: 'function-keys',
-                                            },
-                                        ],
-                                        icon_id: 23,
-                                        max_value: 100,
-                                        min_value: 0,
-                                    };
-
-                                    const registerEvent2 = {
-                                        event: 'MESSAGE',
-                                        game: 'MODSHIN',
-                                        handlers: [
-                                            {
-                                                datas: [
-                                                    {
-                                                        'icon-id': 23,
-                                                        lines: [
-                                                            {
-                                                                'context-frame-key': 'first-line',
-                                                                'has-text': true,
-                                                                wrap: 1,
-                                                            },
-                                                            {
-                                                                'context-frame-key': 'second-line',
-                                                                'has-text': true,
-                                                                wrap: 1,
-                                                            },
-                                                        ],
-                                                    },
-                                                ],
-                                                'device-type': 'screened',
-                                                mode: 'screen',
-                                            },
-                                        ],
-                                        value_optional: true,
-                                    };
-
-                                    const messageEvent = {
-                                        data: {
-                                            frame: {
-                                                'first-line': '',
-                                                'second-line': '',
-                                            },
-                                            value: 99,
-                                        },
-                                        event: 'MESSAGE',
-                                        game: 'MODSHIN',
-                                    };
-
-                                    const progressEvent = {
-                                        data: {
-                                            value: 75,
-                                        },
-                                        event: 'PROGRESS',
-                                        game: 'MODSHIN',
-                                    };
-
-                                    const heartbeat = {
-                                        game: 'MODSHIN',
-                                    };
-
-                                    // Create an axios client
-                                    const axiosClient = axios.create({
-                                        baseURL: `http://127.0.0.1:${port}`,
-                                        headers: {
-                                            'Content-Type': 'application/json',
-                                        },
-                                    });
-
-                                    setInterval(() => {
-                                        axiosClient.post('/game_heartbeat', heartbeat);
-                                    }, 600000);
-
-                                    const registerResp = await axiosClient.post(
-                                        '/game_metadata',
-                                        register,
-                                    );
-
-                                    const bindEventResp = await axiosClient.post(
-                                        '/bind_game_event',
-                                        registerEvent,
-                                    );
-
-                                    const registerEventResp = await axiosClient.post(
-                                        '/register_game_event',
-                                        registerEvent,
-                                    );
-
-                                    const bindEvent2Resp = await axiosClient.post(
-                                        '/bind_game_event',
-                                        registerEvent2,
-                                    );
-
-                                    const registerEvent2Resp = await axiosClient.post(
-                                        '/register_game_event',
-                                        registerEvent2,
-                                    );
-                                    setInterval(async () => {
-                                        try {
-                                            const screen = messageEvent;
-                                            const state = usePlayerStore.getState(); // Get the current state
-                                            if (state.current.song === undefined) return;
-                                            screen.data.value = Math.floor(Math.random() * 100);
-                                            screen.data.frame['first-line'] =
-                                                `${state.current.song?.name} ` || '';
-                                            screen.data.frame['second-line'] =
-                                                `${state.current.song?.artists[0].name} ` || '';
-                                            await axiosClient.post('/game_event', screen);
-
-                                            const progress = progressEvent;
-                                            progress.data.value =
-                                                (state.current.time /
-                                                    (state.current.song.duration / 1000)) *
-                                                100;
-                                            await axiosClient.post('/game_event', progress);
-                                        } catch (error) {
-                                            // do nothing
-                                        }
-                                    }, 1000);
-                                } catch (e) {
-                                    console.error('Failed to register modshin with SteelSeries', e);
-                                }
-                            })();
                         },
                         moveToBottomOfQueue: (uniqueIds) => {
                             const queue = get().queue.default;
@@ -807,12 +589,8 @@ export const usePlayerStore = create<PlayerSlice>()(
                             return get().actions.getPlayerData();
                         },
                         next: () => {
-                            console.log('next');
                             const isLastTrack = get().actions.checkIsLastTrack();
                             const { repeat } = get();
-
-                            const currentSong = get().current.song;
-                            if (currentSong) get().actions.onSongPlay(currentSong);
 
                             if (get().shuffle === PlayerShuffle.TRACK) {
                                 const nextShuffleIndex = isLastTrack
@@ -842,146 +620,25 @@ export const usePlayerStore = create<PlayerSlice>()(
                                 }
                             } else {
                                 let nextIndex = 0;
-                                const oldIndex = get().current.index;
-
-                                // get number of songs in album
-                                const albumLength = get().queue.default.length;
 
                                 if (repeat === PlayerRepeat.ALL) {
-                                    console.log('albumLength', albumLength);
-                                    console.log('oldIndex', oldIndex);
-                                    nextIndex = isLastTrack ? 0 : oldIndex + 1;
+                                    nextIndex = isLastTrack ? 0 : get().current.index + 1;
                                 } else {
-                                    nextIndex = isLastTrack ? oldIndex : oldIndex + 1;
-                                }
-
-                                if (
-                                    oldIndex === albumLength - 1 &&
-                                    repeat === PlayerRepeat.NONE &&
-                                    get().shuffle !== PlayerShuffle.TRACK
-                                ) {
-                                    set((state) => {
-                                        state.current.inPlaylist = false;
-                                    })
+                                    nextIndex = isLastTrack
+                                        ? get().current.index
+                                        : get().current.index + 1;
                                 }
 
                                 set((state) => {
                                     state.current.time = 0;
                                     state.current.index = nextIndex;
                                     state.current.player = 1;
-                                    state.queue.previousNode = get().current.song;
                                     state.current.song = get().queue.default[nextIndex];
+                                    state.queue.previousNode = get().current.song;
                                 });
                             }
 
                             return get().actions.getPlayerData();
-                        },
-                        onSongPlay: (song: QueueSong) => {
-
-                            // Updating this history
-                            let { history, historyIndex } = get().current;
-                            let historyLimit = modshinSettings().historyLength;
-                            history = [...history];
-                            const songIndex = history.indexOf(song);
-                            if (historyIndex < history.length) {
-                                if (songIndex === -1) {
-                                    // We have broken the history, create true chain
-                                    history.splice(historyIndex, history.length - historyIndex);
-                                }
-                            }
-                            if (songIndex !== -1) {
-                                history.splice(songIndex, 1);
-                                historyIndex -= 1;
-                            }
-
-                            console.log('Adding to history', song.name, songIndex, historyIndex);
-
-                            // Only add the song to the history if it doesn't already exist in the history
-                            if (history.indexOf(song) === -1) {
-                                const newHistory = [...history, song];
-                                const isLimited = newHistory.length > historyLimit;
-                                if (isLimited) newHistory.shift();
-                                console.log('newHistory', newHistory);
-
-                                set((state) => {
-                                    state.current.history = newHistory;
-                                    state.current.historyIndex += isLimited ? 0 : 1;
-                                });
-                            }
-
-                            if (modshinSettings().autoPlay) {
-
-                                set((state) => {
-                                    if (get().queue.previousNode?.isAuto) state.current.autoPlayQueueSize -= 1
-                                });
-
-                                (async () => {
-                                    let currentSong;
-                                    let queue = get().queue.default;
-                                    let limit = modshinSettings().autoPlayQueueLimit;
-                                    let curr = get().current.autoPlayQueueSize;
-                                    let state = get().current.autoPlayQueueState;
-
-                                    console.log(`Autoplay enabled. Fetching ${limit-curr} new songs...`, curr, limit);
-                                    if ((currentSong = queue[queue.length - 1]) && curr < limit && state == AutoPlayQueueState.IDLE) {
-                                        set((state) => { // Prevents multiple instances of this
-                                            state.current.autoPlayQueueState = AutoPlayQueueState.FETCHING;
-                                        })
-
-                                        do {
-
-                                            await new Promise(resolve => setTimeout(resolve, 1000));
-                                            console.log(currentSong);
-                                            const nextSongs = await getMostSimilarSong(
-                                                currentSong,
-                                                [...get().current.history, ...get().queue.default],
-                                                limit - curr
-                                            );
-                                            if (!nextSongs || nextSongs.length === 0) continue; // idk
-                                            curr += nextSongs.length;
-                                            console.log(`Fetched the following songs (${curr}/${limit}): `, nextSongs);
-
-                                            // Add all new songs to the queue
-                                            set((state) => {
-                                                for (let song of nextSongs) {
-                                                    console.log(`Adding ${song.name} to queue...`);
-                                                    state.queue.default.push(song);
-                                                }
-                                            });
-
-                                            // Update currentSong to the last song in nextSongs
-                                            currentSong = nextSongs[nextSongs.length - 1];
-                                        } while (curr < limit);
-
-                                        set((state) => {
-                                            state.current.autoPlayQueueState = AutoPlayQueueState.IDLE;
-                                            state.current.autoPlayQueueSize = curr;
-                                        })
-                                    }
-                                })();
-                            } else {
-                                console.log("No autoplay... :(")
-                            }
-
-                            // Ensure the song actually starts playing
-
-                            (async () => {
-                                // eslint-disable-next-line no-constant-condition
-                                while (true) {
-                                    const first = get().current.time;
-
-                                    // eslint-disable-next-line no-promise-executor-return
-                                    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-                                    if (first === get().current.time) {
-                                        console.log('Song is not playing?');
-                                        // eslint-disable-next-line no-promise-executor-return
-                                        await new Promise((resolve) => setTimeout(resolve, 5000));
-                                    } else {
-                                        break;
-                                    }
-                                }
-                            })();
                         },
                         pause: () => {
                             set((state) => {
@@ -989,8 +646,6 @@ export const usePlayerStore = create<PlayerSlice>()(
                             });
                         },
                         play: () => {
-                            const currentSong = get().current.song;
-                            if (currentSong) get().actions.onSongPlay(currentSong);
                             set((state) => {
                                 state.current.status = PlayerStatus.PLAYING;
                             });
@@ -1004,10 +659,8 @@ export const usePlayerStore = create<PlayerSlice>()(
                         previous: () => {
                             const isFirstTrack = get().actions.checkIsFirstTrack();
                             const { repeat } = get();
-                            console.log('Going to previous song');
 
                             if (get().shuffle === PlayerShuffle.TRACK) {
-                                console.log('Shuffle is on');
                                 const prevShuffleIndex = isFirstTrack
                                     ? 0
                                     : get().current.shuffledIndex - 1;
@@ -1076,7 +729,6 @@ export const usePlayerStore = create<PlayerSlice>()(
                             set((state) => {
                                 state.queue.default = newQueue;
                                 state.queue.shuffled = newShuffledQueue;
-
                                 if (isCurrentSongRemoved) {
                                     const newPosition = Math.min(
                                         newQueue.length - 1,
@@ -1233,7 +885,7 @@ export const usePlayerStore = create<PlayerSlice>()(
                         },
                         setFavorite: (ids, favorite) => {
                             const { default: queue } = get().queue;
-                            const foundUniqueIds = [];
+                            const foundUniqueIds: string[] = [];
 
                             for (const id of ids) {
                                 const foundIndex = queue.findIndex((song) => song.id === id);
@@ -1272,7 +924,7 @@ export const usePlayerStore = create<PlayerSlice>()(
                         },
                         setRating: (ids, rating) => {
                             const { default: queue } = get().queue;
-                            const foundUniqueIds = [];
+                            const foundUniqueIds: string[] = [];
 
                             for (const id of ids) {
                                 const foundIndex = queue.findIndex((song) => song.id === id);
@@ -1378,35 +1030,9 @@ export const usePlayerStore = create<PlayerSlice>()(
 
                             return get().actions.getPlayerData();
                         },
-                        syncPlayStart: (group) => {
-                            if (group) {
-                                // Join group
-                                (async () => {})();
-                            } else {
-                                // Create group
-                            }
-                        },
-                        syncPlayStop: () => {
-                            set((state) => {
-                                state.current.isSyncPlay = false;
-                                state.current.isSyncPlayHost = false;
-                            });
-                        },
                     },
                     current: {
-                        didModInit: false,
-                        history: [] as QueueSong[],
-                        historyIndex: 0,
-                        _autoPlayQueueSize: 0,
-                        get autoPlayQueueSize() { // lmao
-                            let queue = get().queue.default;
-                            return queue.filter(song => song.isAuto).length;
-                        },
-                        autoPlayQueueState: AutoPlayQueueState.IDLE,
                         index: 0,
-                        inPlaylist: false,
-                        isSyncPlay: false,
-                        isSyncPlayHost: false,
                         nextIndex: 0,
                         player: 1,
                         previousIndex: 0,
@@ -1468,8 +1094,6 @@ export const usePlayerControls = () =>
             setShuffle: state.actions.setShuffle,
             setShuffledIndex: state.actions.setShuffledIndex,
             setVolume: state.actions.setVolume,
-            syncPlayStart: state.actions.syncPlayStart,
-            syncPlayStop: state.actions.syncPlayStop,
         }),
         shallow,
     );

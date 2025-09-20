@@ -1,39 +1,37 @@
+import clsx from 'clsx';
+import { motion } from 'motion/react';
 import { useMemo } from 'react';
-import { Group, UnstyledButton } from '@mantine/core';
-import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { RiArrowLeftSLine, RiArrowRightSLine, RiMenuFill } from 'react-icons/ri';
 import { NavLink, useNavigate } from 'react-router-dom';
-import styled from 'styled-components';
-import { DropdownMenu, ScrollArea } from '/@/renderer/components';
+
+import styles from './collapsed-sidebar.module.css';
+
 import { CollapsedSidebarButton } from '/@/renderer/features/sidebar/components/collapsed-sidebar-button';
 import { CollapsedSidebarItem } from '/@/renderer/features/sidebar/components/collapsed-sidebar-item';
 import { SidebarIcon } from '/@/renderer/features/sidebar/components/sidebar-icon';
 import { AppMenu } from '/@/renderer/features/titlebar/components/app-menu';
 import { SidebarItemType, useGeneralSettings, useWindowSettings } from '/@/renderer/store';
-import { Platform } from '/@/renderer/types';
-
-const SidebarContainer = styled(motion.div)<{ $windowBarStyle: Platform }>`
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    max-height: ${(props) =>
-        props.$windowBarStyle === Platform.WEB || props.$windowBarStyle === Platform.LINUX
-            ? 'calc(100vh - 149px)'
-            : 'calc(100vh - 119px)'};
-    user-select: none;
-`;
+import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
+import { Flex } from '/@/shared/components/flex/flex';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
+import { Platform } from '/@/shared/types/types';
 
 export const CollapsedSidebar = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { windowBarStyle } = useWindowSettings();
-    const { sidebarItems, sidebarCollapsedNavigation } = useGeneralSettings();
+    const { sidebarCollapsedNavigation, sidebarItems } = useGeneralSettings();
 
     const translatedSidebarItemMap = useMemo(
         () => ({
             Albums: t('page.sidebar.albums', { postProcess: 'titleCase' }),
-            Artists: t('page.sidebar.artists', { postProcess: 'titleCase' }),
+            Artists: t('page.sidebar.albumArtists', { postProcess: 'titleCase' }).replace(
+                ' ',
+                '\n',
+            ),
+            'Artists-all': t('page.sidebar.artists', { postProcess: 'titleCase' }),
             Folders: t('page.sidebar.folders', { postProcess: 'titleCase' }),
             Genres: t('page.sidebar.genres', { postProcess: 'titleCase' }),
             Home: t('page.sidebar.home', { postProcess: 'titleCase' }),
@@ -41,6 +39,7 @@ export const CollapsedSidebar = () => {
             Playlists: t('page.sidebar.playlists', { postProcess: 'titleCase' }),
             Search: t('page.sidebar.search', { postProcess: 'titleCase' }),
             Settings: t('page.sidebar.settings', { postProcess: 'titleCase' }),
+            Visualizer: t('page.sidebar.visualizer', { postProcess: 'titleCase' }),
             Tracks: t('page.sidebar.tracks', { postProcess: 'titleCase' }),
         }),
         [t],
@@ -62,40 +61,35 @@ export const CollapsedSidebar = () => {
     }, [sidebarItems, translatedSidebarItemMap]);
 
     return (
-        <SidebarContainer $windowBarStyle={windowBarStyle}>
-            <ScrollArea
-                scrollHideDelay={0}
-                scrollbarSize={8}
-            >
+        <motion.div
+            className={clsx({
+                [styles.linux]: windowBarStyle === Platform.LINUX,
+                [styles.sidebarContainer]: true,
+                [styles.web]: windowBarStyle === Platform.WEB,
+            })}
+        >
+            <ScrollArea>
                 {sidebarCollapsedNavigation && (
-                    <Group
-                        grow
-                        spacing={0}
-                        style={{
-                            borderRight: 'var(--sidebar-border)',
-                        }}
-                    >
-                        <CollapsedSidebarButton
-                            component={UnstyledButton}
-                            onClick={() => navigate(-1)}
-                        >
-                            <RiArrowLeftSLine size="22" />
+                    <Group gap={0} grow>
+                        <CollapsedSidebarButton onClick={() => navigate(-1)}>
+                            <Icon icon="arrowLeftS" size="xl" />
                         </CollapsedSidebarButton>
-                        <CollapsedSidebarButton
-                            component={UnstyledButton}
-                            onClick={() => navigate(1)}
-                        >
-                            <RiArrowRightSLine size="22" />
+                        <CollapsedSidebarButton onClick={() => navigate(1)}>
+                            <Icon icon="arrowRightS" size="xl" />
                         </CollapsedSidebarButton>
                     </Group>
                 )}
                 <DropdownMenu position="right-start">
                     <DropdownMenu.Target>
                         <CollapsedSidebarItem
-                            activeIcon={<RiMenuFill size="25" />}
-                            component={UnstyledButton}
-                            icon={<RiMenuFill size="25" />}
+                            activeIcon={null}
+                            component={Flex}
+                            icon={<Icon fill="muted" icon="menu" size="3xl" />}
                             label={t('common.menu', { postProcess: 'titleCase' })}
+                            style={{
+                                cursor: 'pointer',
+                                padding: 'var(--theme-spacing-md) 0',
+                            }}
                         />
                     </DropdownMenu.Target>
                     <DropdownMenu.Dropdown>
@@ -104,27 +98,16 @@ export const CollapsedSidebar = () => {
                 </DropdownMenu>
                 {sidebarItemsWithRoute.map((item) => (
                     <CollapsedSidebarItem
-                        key={item.id}
-                        activeIcon={
-                            <SidebarIcon
-                                active
-                                route={item.route}
-                                size="25"
-                            />
-                        }
+                        activeIcon={<SidebarIcon active route={item.route} size="25" />}
                         component={NavLink}
-                        icon={
-                            <SidebarIcon
-                                route={item.route}
-                                size="25"
-                            />
-                        }
+                        icon={<SidebarIcon route={item.route} size="25" />}
+                        key={item.id}
                         label={item.label}
                         route={item.route}
                         to={item.route}
                     />
                 ))}
             </ScrollArea>
-        </SidebarContainer>
+        </motion.div>
     );
 };

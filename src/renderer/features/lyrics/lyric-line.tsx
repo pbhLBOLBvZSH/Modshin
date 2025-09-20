@@ -1,91 +1,55 @@
+import clsx from 'clsx';
 import { ComponentPropsWithoutRef } from 'react';
-import { TextTitle } from '/@/renderer/components/text-title';
-import { TitleProps } from '@mantine/core';
-import styled from 'styled-components';
-import { modshinSettings } from '/@/renderer/store';
+
+import styles from './lyric-line.module.css';
+
+import { Box } from '/@/shared/components/box/box';
+import { Stack } from '/@/shared/components/stack/stack';
 
 interface LyricLineProps extends ComponentPropsWithoutRef<'div'> {
-    alignment: 'left' | 'center' | 'right';
+    alignment: 'center' | 'left' | 'right';
     fontSize: number;
     text: string;
+    perChar?: boolean; // enable per-character wrapping (used when lyricAnimations is on)
 }
-
-interface StyledTextProps extends TitleProps {
-    $alignment: string;
-    $animationDuration: string;
-    $fontSize: number;
-}
-
-const StyledText1 = styled(TextTitle)<StyledTextProps>`
-    padding: 0 1rem;
-    font-size: ${(props) => props.$fontSize}px;
-    font-weight: 600;
-    color: var(--main-fg);
-    text-align: ${(props) => props.$alignment};
-    opacity: 0.5;
-
-    &.active {
-        text-shadow: 0 0 5px var(--main-fg);
-        opacity: 1;
-        animation: fadeIn 500ms ease-in-out forwards;
-
-        @keyframes fadeIn {
-            from {
-                opacity: 0.5;
-            }
-
-            to {
-                opacity: 1;
-            }
-        }
-    }
-
-    &.unsynchronized {
-        opacity: 1;
-    }
-`;
-
-const StyledText2 = styled(TextTitle)<TitleProps & { $alignment: string; $fontSize: number }>`
-    padding: 0 1rem;
-    font-size: ${(props) => props.$fontSize}px;
-    font-weight: 600;
-    color: var(--main-fg);
-    text-align: ${(props) => props.$alignment};
-    opacity: 0.5;
-
-    transition:
-        opacity 0.3s ease-in-out,
-        transform 0.3s ease-in-out;
-
-    &.active {
-        opacity: 1;
-    }
-
-    &.unsynchronized {
-        opacity: 1;
-    }
-
-    &.synchronized {
-        cursor: pointer;
-    }
-`;
 
 export const LyricLine = ({
-    text,
     alignment,
+    className,
     fontSize,
-    animationDuration,
+    text,
+    perChar = false,
     ...props
-}: LyricLineProps & { animationDuration: string }) => {
-    const StyledText = modshinSettings().lyricAnimations ? StyledText1 : StyledText2;
+}: LyricLineProps) => {
+    const lines = text.split('_BREAK_');
+    const MAX_PER_CHAR = 160;
+
     return (
-        <StyledText
-            $alignment={alignment}
-            $animationDuration={animationDuration}
-            $fontSize={fontSize}
+        <Box
+            className={clsx('lyric-line', styles.lyricLine, perChar && ['per-char', styles.perChar], className)}
+            style={{ fontSize, textAlign: alignment }}
             {...props}
         >
-            {text}
-        </StyledText>
+            <Stack gap={0}>
+                {lines.map((line, lineIndex) => {
+                    const enableChars = perChar && line.length <= MAX_PER_CHAR;
+                    if (!enableChars) return <span key={lineIndex}>{line}</span>;
+                    // Wrap each character to allow staggered animation; preserve spaces
+                    return (
+                        <span key={lineIndex} className={styles.lineWrapper}>
+                            {Array.from(line).map((ch, idx) => (
+                                <span
+                                    key={idx}
+                                    className={styles.char}
+                                    style={{ ['--char-index' as any]: idx }}
+                                >
+                                    {ch === ' ' ? '\u00A0' : ch}
+                                </span>
+                            ))}
+                        </span>
+                    );
+                })}
+            </Stack>
+        </Box>
     );
 };

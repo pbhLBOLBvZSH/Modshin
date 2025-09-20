@@ -20,7 +20,8 @@
         "openIn": {
             "lastfm": "открыть на Last.fm",
             "musicbrainz": "открыть на MusicBrainz"
-        }
+        },
+        "moveToNext": "следующий"
     },
     "common": {
         "backward": "назад",
@@ -85,7 +86,7 @@
         "confirm": "подтвердить",
         "resetToDefault": "сбросить настройки",
         "home": "главная",
-        "comingSoon": "скоро...",
+        "comingSoon": "скоро…",
         "reset": "сбросить",
         "channel_one": "канал",
         "channel_few": "канала",
@@ -332,7 +333,7 @@
         "next": "следующий",
         "shuffle": "перемешать",
         "playbackFetchNoResults": "песни не найдены",
-        "playbackFetchInProgress": "загрузка песен..",
+        "playbackFetchInProgress": "загрузка песен…",
         "addNext": "воспроизвести следующим",
         "playbackSpeed": "скорость воспроизведения",
         "playbackFetchCancel": "пожалуйста, подождите немного... закройте уведомление для отмены",
@@ -384,7 +385,6 @@
             "upNext": "играет",
             "lyrics": "слова",
             "related": "похожие",
-            "visualizer": "визуализатор",
             "noLyrics": "слова для песни не найдены"
         },
         "appMenu": {
@@ -437,13 +437,15 @@
         },
         "albumDetail": {
             "moreFromArtist": "больше от $t(entity.artist_one)",
-            "moreFromGeneric": "больше из {{item}}"
+            "moreFromGeneric": "больше из {{item}}",
+            "released": "выпущен"
         },
         "setting": {
             "playbackTab": "воспроизведение",
             "generalTab": "общее",
             "hotkeysTab": "горячие клавиши",
-            "windowTab": "окно"
+            "windowTab": "окно",
+            "advanced": "расширенные"
         },
         "albumArtistList": {
             "title": "$t(entity.albumArtist_other)"
@@ -540,7 +542,8 @@
             "title": "поиск слов песни"
         },
         "editPlaylist": {
-            "title": "редактировать $t(entity.playlist_one)"
+            "title": "редактировать $t(entity.playlist_one)",
+            "success": "$t(entity.playlist_one) обновлён успешно"
         },
         "shareItem": {
             "success": "ссылка скопирована в буфер обмена (нажмите здесь, чтобы открыть)",
@@ -755,7 +758,7 @@
         "artistConfiguration": "конфигурация страницы альбомов исполнителей",
         "artistConfiguration_description": "позволяет настроить видимость и порядок элементов на странице альбомов исполнителей",
         "fontType_description": "встроенный позволяет выбрать один из шрифтов, предоставляемых Feishin. системный позволяет выбрать любой шрифт, предоставляемый вашей операционной системой. пользовательский позволяет выбрать свой собственный шрифт",
-        "discordRichPresence_description": "включить статус воспроизведения в статус профиля в {{discord}}. Ключи изображений: {{icon}}, {{playing}} и {{paused}} ",
+        "discordRichPresence_description": "включить статус воспроизведения в статус профиля в {{discord}}. Ключи изображений: {{icon}}, {{playing}} и {{paused}}",
         "lyricOffset": "синхронизация текста треков (мс)"
     }
 }

@@ -1,19 +1,19 @@
-import { ActionIcon, CopyButton, Group } from '@mantine/core';
 import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
-import { RiCheckFill, RiClipboardFill, RiExternalLinkFill } from 'react-icons/ri';
-import { Tooltip, toast } from '/@/renderer/components';
-import styled from 'styled-components';
 
-const util = isElectron() ? window.electron.utils : null;
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { CopyButton } from '/@/shared/components/copy-button/copy-button';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
+import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+
+const util = isElectron() ? window.api.utils : null;
 
 export type SongPathProps = {
-    path: string | null;
+    path: null | string;
 };
-
-const PathText = styled.div`
-    user-select: all;
-`;
 
 export const SongPath = ({ path }: SongPathProps) => {
     const { t } = useTranslation();
@@ -22,46 +22,45 @@ export const SongPath = ({ path }: SongPathProps) => {
 
     return (
         <Group>
-            <CopyButton
-                timeout={2000}
-                value={path}
-            >
+            <CopyButton timeout={2000} value={path}>
                 {({ copied, copy }) => (
                     <Tooltip
-                        withinPortal
                         label={t(
                             copied ? 'page.itemDetail.copiedPath' : 'page.itemDetail.copyPath',
-                            { postProcess: 'sentenceCase' },
+                            {
+                                postProcess: 'sentenceCase',
+                            },
                         )}
+                        withinPortal
                     >
-                        <ActionIcon onClick={copy}>
-                            {copied ? <RiCheckFill /> : <RiClipboardFill />}
+                        <ActionIcon onClick={copy} variant="transparent">
+                            {copied ? <Icon icon="check" /> : <Icon icon="clipboardCopy" />}
                         </ActionIcon>
                     </Tooltip>
                 )}
             </CopyButton>
             {util && (
                 <Tooltip
-                    withinPortal
                     label={t('page.itemDetail.openFile', { postProcess: 'sentenceCase' })}
+                    withinPortal
                 >
-                    <ActionIcon>
-                        <RiExternalLinkFill
-                            onClick={() => {
-                                util.openItem(path).catch((error) => {
-                                    toast.error({
-                                        message: (error as Error).message,
-                                        title: t('error.openError', {
-                                            postProcess: 'sentenceCase',
-                                        }),
-                                    });
+                    <ActionIcon
+                        icon="externalLink"
+                        onClick={() => {
+                            util.openItem(path).catch((error) => {
+                                toast.error({
+                                    message: (error as Error).message,
+                                    title: t('error.openError', {
+                                        postProcess: 'sentenceCase',
+                                    }),
                                 });
-                            }}
-                        />
-                    </ActionIcon>
+                            });
+                        }}
+                        variant="transparent"
+                    />
                 </Tooltip>
             )}
-            <PathText>{path}</PathText>
+            <Text style={{ userSelect: 'all' }}>{path}</Text>
         </Group>
     );
 };

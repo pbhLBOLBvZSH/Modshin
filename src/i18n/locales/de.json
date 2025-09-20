@@ -20,7 +20,8 @@
         "openIn": {
             "lastfm": "In Last.fm öffnen",
             "musicbrainz": "In MusicBrainz öffnen"
-        }
+        },
+        "moveToNext": "nach unten verschieben"
     },
     "common": {
         "backward": "rückwärts",
@@ -113,7 +114,12 @@
         "trackPeak": "Track-Spitzenpegel",
         "codec": "Codec",
         "albumPeak": "Album-Spitzenpegel",
-        "albumGain": "Album-Pegelverstärkung"
+        "albumGain": "Album-Pegelverstärkung",
+        "tags": "tags",
+        "viewReleaseNotes": "Release Notes anzeigen",
+        "newVersion": "eine neue Version wurde installiert ({{version}})",
+        "bitDepth": "Bittiefe",
+        "sampleRate": "Abtastrate"
     },
     "error": {
         "remotePortWarning": "Starten Sie den Server neu, um den neuen Port anzuwenden",
@@ -137,7 +143,9 @@
         "loginRateError": "Zu viele Anmeldeversuche, bitte versuche es in einigen Sekunden erneut",
         "badAlbum": "Sie sehen diese Seite, weil dieses Lied nicht Teil eines Albums ist. Wahrscheinlich sehen Sie dieses Problem, wenn Sie einen Song in Ihrem Musikordner auf oberster Ebene haben. Jellyfin gruppiert nur Songs, wenn sie sich in einem Ordner befinden.",
         "networkError": "ein Netzwerkfehler ist aufgetreten",
-        "openError": "datei kann nicht geöffnet werden"
+        "openError": "datei kann nicht geöffnet werden",
+        "badValue": "ungültige option \"{{value}}\". Dieser Wert existiert nicht mehr",
+        "notificationDenied": "Berechtigungen über Benachrichtigungen wurden verweigert. Diese Einstellung hat keinen Effekt"
     },
     "filter": {
         "mostPlayed": "Meistgespielt",
@@ -237,7 +245,8 @@
             "description": "Beschreibung",
             "setExpiration": "Ablaufdatum setzen",
             "expireInvalid": "Ablaufdatum muss in der Zukunft liegen",
-            "allowDownloading": "Herunterladen zulassen"
+            "allowDownloading": "Herunterladen zulassen",
+            "success": "Link in die Zwischenablage kopiert (oder hier klicken um zu öffnen)"
         }
     },
     "entity": {
@@ -357,7 +366,9 @@
                 "lyricAlignment": "Songtext-Ausrichtung",
                 "useImageAspectRatio": "Bildseitenverhältnis verwenden",
                 "lyricGap": "Songtext-Lücke",
-                "dynamicIsImage": "Hintergrundbild aktivieren"
+                "dynamicIsImage": "Hintergrundbild aktivieren",
+                "dynamicImageBlur": "Größe der Bildunschärfe",
+                "lyricOffset": "Zeitversetzung des Liedtexts (ms)"
             },
             "upNext": "als nächstes",
             "lyrics": "Songtexte",
@@ -415,7 +426,8 @@
             "removeFromQueue": "$t(action.removeFromQueue)",
             "playShuffled": "$t(player.shuffle)",
             "download": "Download",
-            "playSimilarSongs": "$t(player.playSimilarSongs)"
+            "playSimilarSongs": "$t(player.playSimilarSongs)",
+            "moveToNext": "$t(action.moveToNext)"
         },
         "sidebar": {
             "nowPlaying": "läuft gerade",
@@ -429,7 +441,8 @@
             "home": "$t(common.home)",
             "artists": "$t(entity.artist_other)",
             "albumArtists": "$t(entity.albumArtist_other)",
-            "shared": "$t(entity.playlist_other) geteilt"
+            "shared": "$t(entity.playlist_other) geteilt",
+            "myLibrary": "meine bibliothek"
         },
         "setting": {
             "playbackTab": "Wiedergabe",
@@ -513,10 +526,11 @@
         "unfavorite": "Aus Favoriten entfernen",
         "skip_forward": "Vorspulen",
         "skip": "Überspringen",
-        "playSimilarSongs": "Ähnliche Lieder abspielen"
+        "playSimilarSongs": "Ähnliche Lieder abspielen",
+        "viewQueue": "Warteschlange anzeigen"
     },
     "setting": {
-        "audioDevice_description": "Wählen Sie das Audiogerät aus, das für die Wiedergabe verwendet werden soll (nur Webplayer).",
+        "audioDevice_description": "Wählen Sie das Audiogerät aus, das für die Wiedergabe verwendet werden soll (nur Webplayer)",
         "audioExclusiveMode": "Audio-Exklusivmodus",
         "audioDevice": "Audiogerät",
         "accentColor": "Akzentfarbe",
@@ -670,12 +684,30 @@
         "windowBarStyle_description": "Wähle den Stil der Windows-Leiste",
         "hotkey_toggleCurrentSongFavorite": "$t(common.currentSong) zu Favoriten hinzufügen",
         "clearQueryCache_description": "\"Weiches\" Zurücksetzen. Dies wird Playlisten, Musik-Metadaten und gespeicherte Liedtexte zurücksetzen, Zugangsinformationen und zwischengespeicherte Bilder werden behalten",
-        "discordRichPresence_description": "Zeige deinen Wiedergabe-Status in {{discord}} als rich presence an. Angezeigte Bilder sind: {{icon}}, {{playing}}, und {{paused}} ",
+        "discordRichPresence_description": "Zeige deinen Wiedergabe-Status in {{discord}} als rich presence an. Angezeigte Bilder sind: {{icon}}, {{playing}}, und {{paused}}",
         "clearCache": "Browser-Zwischenspeicher löschen",
         "clearQueryCache": "feishins Zwischenspeicher leeren",
         "clearCache_description": "Hartes Zurücksetzen. Neben feishins Zwischenspeicher wird auch der des Browsers gelöscht (Bilder und andere Daten). Zugangsinformationen und Einstellungen werden behalten",
         "sidePlayQueueStyle": "Wiedergabelistenstil in der Seitenleiste",
         "zoom_description": "Setzt den Zoom (in %) für das Programm",
-        "zoom": "Zoom"
+        "zoom": "Zoom",
+        "albumBackground": "Album Hintergrund",
+        "customCss": "Benutzerdefiniert css",
+        "homeConfiguration": "Startseite Konfiguration",
+        "lastfmApiKey": "{{lastfm}} API-Schlüssel",
+        "lastfmApiKey_description": "Der API-Schlüssel für {{lastfm}}. wird für benötigt",
+        "discordListening": "Status als hört zu anzeigen",
+        "discordListening_description": "Status als hört zu statt als spielt anzeigen",
+        "lastfm": "zeige last.fm links",
+        "lastfm_description": "zeige links zu last.fm auf dem Künstler/Album-Seiten",
+        "musicbrainz": "Zeig musicbrainz links",
+        "customCssEnable": "aktiviere Benutzerdefinierte css",
+        "albumBackground_description": "fügt ein Hintergrundbild für die Albumseiten hinzu, welche das Albumcover zeigen",
+        "albumBackgroundBlur": "Größe der Album-Bildunschärfe",
+        "albumBackgroundBlur_description": "passt die Stärke der Unschärfe an, welche auf das Hintergrundbild des Albums angewandt wird",
+        "clearCacheSuccess": "Cache erfolgreich geleert",
+        "contextMenu": "Kontextmenü-Einstellungen (Rechtsklick)",
+        "customCssEnable_description": "ermöglicht das Schreiben benutzerdefinierten CSS.",
+        "doubleClickBehavior": "bei Doppelklick alle gesuchten Tracks zur Warteschlange hinzufügen"
     }
 }

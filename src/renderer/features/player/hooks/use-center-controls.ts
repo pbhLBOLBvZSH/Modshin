@@ -1,6 +1,10 @@
-import { useCallback, useEffect } from 'react';
 import isElectron from 'is-electron';
-import { PlaybackType, PlayerRepeat, PlayerShuffle, PlayerStatus } from '/@/renderer/types';
+import debounce from 'lodash/debounce';
+import { useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useScrobble } from '/@/renderer/features/player/hooks/use-scrobble';
+import { updateSong } from '/@/renderer/features/player/update-remote-song';
 import {
     useCurrentPlayer,
     useCurrentStatus,
@@ -12,19 +16,22 @@ import {
     useShuffleStatus,
 } from '/@/renderer/store';
 import { usePlaybackType } from '/@/renderer/store/settings.store';
-import { useScrobble } from '/@/renderer/features/player/hooks/use-scrobble';
-import debounce from 'lodash/debounce';
-import { toast } from '/@/renderer/components';
-import { useTranslation } from 'react-i18next';
-import { updateSong } from '/@/renderer/features/player/update-remote-song';
 import { setAutoNext, setQueue, setQueueNext } from '/@/renderer/utils/set-transcoded-queue-data';
+import { toast } from '/@/shared/components/toast/toast';
+import { PlaybackType, PlayerRepeat, PlayerShuffle, PlayerStatus } from '/@/shared/types/types';
+import { api } from '/@/renderer/api';
+import { getServerById } from '/@/renderer/store';
+import { nanoid } from 'nanoid';
+import { useModshinSettings } from '/@/renderer/store/settings.store';
+import { Play } from '/@/shared/types/types';
+import { useRef } from 'react';
 
-const mpvPlayer = isElectron() ? window.electron.mpvPlayer : null;
-const mpvPlayerListener = isElectron() ? window.electron.mpvPlayerListener : null;
-const ipc = isElectron() ? window.electron.ipc : null;
-const utils = isElectron() ? window.electron.utils : null;
-const mpris = isElectron() && utils?.isLinux() ? window.electron.mpris : null;
-const remote = isElectron() ? window.electron.remote : null;
+const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
+const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
+const ipc = isElectron() ? window.api.ipc : null;
+const utils = isElectron() ? window.api.utils : null;
+const mpris = isElectron() && utils?.isLinux() ? window.api.mpris : null;
+const remote = isElectron() ? window.api.remote : null;
 const mediaSession = navigator.mediaSession;
 
 export const useCenterControls = (args: { playersRef: any }) => {
@@ -32,28 +39,21 @@ export const useCenterControls = (args: { playersRef: any }) => {
     const { playersRef } = args;
 
     const currentPlayer = useCurrentPlayer();
-    const {
-        setShuffle,
-        setRepeat,
-        play,
-        pause,
-        previous,
-        next,
-        setCurrentIndex,
-        autoNext,
-    } = usePlayerControls();
+    const { autoNext, next, pause, play, previous, setCurrentIndex, setRepeat, setShuffle } =
+        usePlayerControls();
     const setCurrentTime = useSetCurrentTime();
     const queue = useDefaultQueue();
     const playerStatus = useCurrentStatus();
     const repeatStatus = useRepeatStatus();
     const shuffleStatus = useShuffleStatus();
     const playbackType = usePlaybackType();
+    const modshin = useModshinSettings();
     const player1Ref = playersRef?.current?.player1;
     const player2Ref = playersRef?.current?.player2;
     const currentPlayerRef = currentPlayer === 1 ? player1Ref : player2Ref;
     const nextPlayerRef = currentPlayer === 1 ? player2Ref : player1Ref;
 
-    const { handleScrobbleFromSongRestart, handleScrobbleFromSeek } = useScrobble();
+    const { handleScrobbleFromSeek, handleScrobbleFromSongRestart } = useScrobble();
 
     useEffect(() => {
         if (mediaSession) {
@@ -73,30 +73,41 @@ export const useCenterControls = (args: { playersRef: any }) => {
     }, [shuffleStatus]);
 
     const resetPlayers = useCallback(() => {
-        if (player1Ref.getInternalPlayer()) {
-            player1Ref.getInternalPlayer().currentTime = 0;
-            player1Ref.getInternalPlayer().pause();
-        }
+        try {
+            const p1 = player1Ref?.getInternalPlayer?.();
+            if (p1) {
+                p1.currentTime = 0;
+                p1.pause();
+            }
+        } catch (_) {}
 
-        if (player2Ref.getInternalPlayer()) {
-            player2Ref.getInternalPlayer().currentTime = 0;
-            player2Ref.getInternalPlayer().pause();
-        }
+        try {
+            const p2 = player2Ref?.getInternalPlayer?.();
+            if (p2) {
+                p2.currentTime = 0;
+                p2.pause();
+            }
+        } catch (_) {}
     }, [player1Ref, player2Ref]);
 
     const resetNextPlayer = useCallback(() => {
-        currentPlayerRef.getInternalPlayer().volume = 0.1;
+        try {
+            const currentP = currentPlayerRef?.getInternalPlayer?.();
+            if (currentP) currentP.volume = 0.1;
+        } catch (_) {}
 
-        const nextPlayer = nextPlayerRef.getInternalPlayer();
-        if (nextPlayer) {
-            nextPlayer.currentTime = 0;
-            nextPlayer.pause();
-        }
+        try {
+            const nextP = nextPlayerRef?.getInternalPlayer?.();
+            if (nextP) {
+                nextP.currentTime = 0;
+                nextP.pause();
+            }
+        } catch (_) {}
     }, [currentPlayerRef, nextPlayerRef]);
 
     const stopPlayback = useCallback(() => {
-        player1Ref.getInternalPlayer().pause();
-        player2Ref.getInternalPlayer().pause();
+        try { player1Ref?.getInternalPlayer?.()?.pause?.(); } catch (_) {}
+        try { player2Ref?.getInternalPlayer?.()?.pause?.(); } catch (_) {}
         resetPlayers();
     }, [player1Ref, player2Ref, resetPlayers]);
 
@@ -107,8 +118,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
             mpvPlayer?.volume(usePlayerStore.getState().volume);
             mpvPlayer!.play();
         } else {
-            currentPlayerRef
-                .getInternalPlayer()
+            currentPlayerRef?.getInternalPlayer?.()
                 ?.play()
                 .catch(() => {});
         }
@@ -126,8 +136,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
 
     const handleStop = useCallback(() => {
         if (isMpvPlayer) {
-            mpvPlayer!.pause();
-            mpvPlayer!.seekTo(0);
+            mpvPlayer!.stop();
         } else {
             stopPlayback();
         }
@@ -174,7 +183,188 @@ export const useCenterControls = (args: { playersRef: any }) => {
         return usePlayerStore.getState().actions.checkIsFirstTrack();
     }, []);
 
+    const autoPlayInFlightRef = useRef(false);
+    const lastAutoPlayAttemptRef = useRef(0);
+    const autoPlayEmptyHitRef = useRef(0);
+
+    const fillAutoPlayRecommendations = useCallback(() => {
+        try {
+            if (!modshin?.autoPlay) return;
+            const state = usePlayerStore.getState();
+            const current = state.current.song;
+            if (!current) return;
+            const now = Date.now();
+            const intervalSec = Math.max(0, modshin.autoPlayIntervalSeconds ?? 0);
+            if (intervalSec > 0 && now - lastAutoPlayAttemptRef.current < intervalSec * 1000) {
+                return;
+            }
+            const queueList = state.queue.default;
+            const currentIndex = state.current.index;
+            const target = Math.max(0, modshin.autoPlayTargetCount ?? 5);
+            if (target === 0) return;
+            const trailing = queueList.slice(currentIndex + 1).filter((s) => s.autoAdded);
+            if (trailing.length >= target) return;
+            if (autoPlayInFlightRef.current) return;
+            autoPlayInFlightRef.current = true;
+            lastAutoPlayAttemptRef.current = now;
+            const needed = target - trailing.length;
+            const overfetchMultiplier = Math.max(1, modshin.autoPlayOverfetch ?? 3);
+            const serverId = current.serverId;
+            const server = getServerById(serverId || '');
+            if (!server) { autoPlayInFlightRef.current = false; return; }
+            console.log('[AutoPlay] Fill attempt. Needed', needed, 'target', target, 'intervalSec', intervalSec);
+            // TODO (AutoPlay Broadening Roadmap): Replace the ad-hoc broaden pass below with
+            // a staged expansion pipeline:
+            //   Stage 1: similar by songId + albumArtistIds (current implementation)
+            //   Stage 2: similar by songId only (drop albumArtistIds) [current broaden]
+            //   Stage 3: genre-based (top 1-2 genres of current song) if available
+            //   Stage 4: hybrid: genre + random seed (increase count)
+            //   Stage 5: pure random within library filtered by duration constraints
+            //   Stage 6+: backoff / stop this invocation (interval/manual triggers re-run)
+            // Each stage logs: stage name, criteria, raw count, unique added, cumulative added.
+            // Safety: cap total network requests per invocation (e.g., 5-6) to avoid infinite loops.
+            // Future: incorporate listening history for diversity.
+            // Multi-stage broadening pipeline
+            const maxStages = 6; // safety cap per invocation
+            const maxPerStage = Math.min(needed * overfetchMultiplier * 2, 60);
+            const baseOverfetch = needed * overfetchMultiplier;
+            // existingIdsBase removed (previously unused after refactor)
+            let cumulativeAdded: any[] = [];
+            const pushSongs = (songs: any[]) => {
+                if (!songs.length) return;
+                usePlayerStore.getState().actions.addToQueue({
+                    initialIndex: undefined,
+                    playType: Play.LAST,
+                    songs,
+                });
+            };
+
+            const currentGenres: string[] = (current as any)?.genres?.map((g: any) => g.id || g.name)?.filter(Boolean) || [];
+
+            type StageDef = {
+                name: string;
+                exec: () => Promise<any[]>;
+            };
+
+            const makeSimilarCall = (opts: { songId: string; albumArtistIds?: string[]; count: number }) => {
+                return api.controller.getSimilarSongs({
+                    apiClientProps: { server },
+                    query: { songId: opts.songId, albumArtistIds: opts.albumArtistIds || [], count: opts.count },
+                });
+            };
+
+            // Stages
+            const stages: StageDef[] = [
+                {
+                    name: 'similar:full',
+                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: current.albumArtists?.map(a => a.id) || [], count: baseOverfetch })
+                },
+                {
+                    name: 'similar:drop-artists',
+                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: Math.min(baseOverfetch * 2, maxPerStage) })
+                },
+                {
+                    name: 'similar:widen-100',
+                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: 100 })
+                },
+                {
+                    name: 'genre:primary',
+                    exec: async () => {
+                        if (!currentGenres.length) return [];
+                        // Reuse getSimilarSongs with first genre influencing? If API doesn't support, fallback to random by genre via getSongList
+                        try {
+                            // Attempt similar again (may ignore genre) to keep interface uniform
+                            return makeSimilarCall({ songId: current.id, albumArtistIds: [], count: Math.min(baseOverfetch * 2, maxPerStage) });
+                        } catch { return []; }
+                    }
+                },
+                {
+                    name: 'similar:aggressive',
+                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: maxPerStage })
+                },
+                {
+                    name: 'random:fallback',
+                    exec: async () => {
+                        try {
+                            const randomRes: any = await api.controller.getRandomSongList({
+                                apiClientProps: { server },
+                                query: { count: maxPerStage },
+                            } as any);
+                            return randomRes?.items || randomRes?.songs || randomRes || [];
+                        } catch { return []; }
+                    }
+                },
+                {
+                    name: 'random:final',
+                    exec: async () => {
+                        try {
+                            const randomRes: any = await api.controller.getRandomSongList({
+                                apiClientProps: { server },
+                                query: { count: maxPerStage },
+                            } as any);
+                            return randomRes?.items || randomRes?.songs || randomRes || [];
+                        } catch { return []; }
+                    }
+                }
+            ];
+
+            const runStages = async () => {
+                for (let i = 0; i < stages.length && i < maxStages; i++) {
+                    if (cumulativeAdded.length >= needed) break;
+                    const stage = stages[i];
+                    try {
+                        const resStage: any = await stage.exec();
+                        const rawList: any[] = (resStage?.items || resStage?.songs || resStage || []);
+                        console.log(`[AutoPlay] Stage ${stage.name} raw count`, rawList.length, 'sample', rawList.slice(0, 5).map(r => ({ id: r?.id, name: r?.name || r?.title })));
+                        const existingIds = new Set(queueList.map(q => q.id));
+                        cumulativeAdded.forEach(s => existingIds.add(s.id));
+                        const filtered = rawList.filter(s => s && !existingIds.has(s.id));
+                        const remaining = needed - cumulativeAdded.length;
+                        const slice = filtered.slice(0, remaining).map(s => ({ ...s, uniqueId: nanoid(), autoAdded: true }));
+                        if (slice.length) {
+                            cumulativeAdded = cumulativeAdded.concat(slice);
+                            pushSongs(slice);
+                            console.log(`[AutoPlay] Stage ${stage.name} added`, slice.length, 'cumulative', cumulativeAdded.length);
+                            if (modshin?.autoPlayShowAddToast !== false) {
+                                toast.success({
+                                    id: `autoplay-added-${stage.name}`,
+                                    title: 'AutoPlay Added',
+                                    message: slice.map((s: any) => s.name || s.title || s.id).join(', '),
+                                });
+                            }
+                        } else {
+                            console.log(`[AutoPlay] Stage ${stage.name} added 0 (filtered duplicates or empty)`);
+                        }
+                    } catch (errStage) {
+                        console.log(`[AutoPlay] Stage ${stage.name} error`, errStage);
+                        if (modshin?.autoPlayShowErrorToast !== false) {
+                            toast.error({
+                                id: `autoplay-error-${stage.name}`,
+                                title: 'AutoPlay Error',
+                                message: `Stage ${stage.name} failed`,
+                            });
+                        }
+                    }
+                }
+                if (cumulativeAdded.length === 0) {
+                    autoPlayEmptyHitRef.current += 1;
+                } else {
+                    autoPlayEmptyHitRef.current = 0;
+                }
+                autoPlayInFlightRef.current = false;
+            };
+
+            runStages().catch(err => {
+                console.log('[AutoPlay] Pipeline error', err);
+                autoPlayInFlightRef.current = false;
+            });
+        } catch (e) {
+            autoPlayInFlightRef.current = false;
+        }
+    }, [modshin?.autoPlay, modshin?.autoPlayIntervalSeconds, modshin?.autoPlayOverfetch, modshin?.autoPlayTargetCount, modshin?.autoPlayShowAddToast, modshin?.autoPlayShowErrorToast]);
+
     const handleAutoNext = useCallback(() => {
+        // After base autoNext logic, we will optionally append recommendations.
         const isLastTrack = checkIsLastTrack();
 
         const handleRepeatAll = {
@@ -234,11 +424,11 @@ export const useCenterControls = (args: { playersRef: any }) => {
         };
 
         switch (repeatStatus) {
-            case PlayerRepeat.NONE:
-                handleRepeatNone[playbackType]();
-                break;
             case PlayerRepeat.ALL:
                 handleRepeatAll[playbackType]();
+                break;
+            case PlayerRepeat.NONE:
+                handleRepeatNone[playbackType]();
                 break;
             case PlayerRepeat.ONE:
                 handleRepeatOne[playbackType]();
@@ -247,9 +437,12 @@ export const useCenterControls = (args: { playersRef: any }) => {
             default:
                 break;
         }
+
+        fillAutoPlayRecommendations();
     }, [
         autoNext,
         checkIsLastTrack,
+        fillAutoPlayRecommendations,
         pause,
         play,
         playbackType,
@@ -257,6 +450,17 @@ export const useCenterControls = (args: { playersRef: any }) => {
         resetPlayers,
         setCurrentIndex,
     ]);
+
+
+    // Periodic interval effect
+    useEffect(() => {
+        const intervalSec = Math.max(0, modshin?.autoPlayIntervalSeconds ?? 0);
+        if (!modshin?.autoPlay || intervalSec <= 0) return;
+        const id = setInterval(() => {
+            fillAutoPlayRecommendations();
+        }, intervalSec * 1000);
+        return () => clearInterval(id);
+    }, [fillAutoPlayRecommendations, modshin?.autoPlay, modshin?.autoPlayIntervalSeconds]);
 
     const handleNextTrack = useCallback(() => {
         const isLastTrack = checkIsLastTrack();
@@ -318,11 +522,11 @@ export const useCenterControls = (args: { playersRef: any }) => {
         };
 
         switch (repeatStatus) {
-            case PlayerRepeat.NONE:
-                handleRepeatNone[playbackType]();
-                break;
             case PlayerRepeat.ALL:
                 handleRepeatAll[playbackType]();
+                break;
+            case PlayerRepeat.NONE:
+                handleRepeatNone[playbackType]();
                 break;
             case PlayerRepeat.ONE:
                 handleRepeatOne[playbackType]();
@@ -333,6 +537,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
         }
 
         setCurrentTime(0);
+        fillAutoPlayRecommendations();
     }, [
         checkIsLastTrack,
         next,
@@ -342,12 +547,13 @@ export const useCenterControls = (args: { playersRef: any }) => {
         resetPlayers,
         setCurrentIndex,
         setCurrentTime,
+        fillAutoPlayRecommendations,
     ]);
 
     const handlePrevTrack = useCallback(() => {
         const currentTime = isMpvPlayer
             ? usePlayerStore.getState().current.time
-            : currentPlayerRef.getCurrentTime();
+            : currentPlayerRef?.getCurrentTime?.() ?? 0;
 
         // Reset the current track more than 10 seconds have elapsed
         if (currentTime >= 10) {
@@ -357,7 +563,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
             if (isMpvPlayer) {
                 return mpvPlayer!.seekTo(0);
             }
-            return currentPlayerRef.seekTo(0);
+            return currentPlayerRef?.seekTo?.(0);
         }
 
         const isFirstTrack = checkIsFirstTrack();
@@ -426,11 +632,11 @@ export const useCenterControls = (args: { playersRef: any }) => {
         };
 
         switch (repeatStatus) {
-            case PlayerRepeat.NONE:
-                handleRepeatNone[playbackType]();
-                break;
             case PlayerRepeat.ALL:
                 handleRepeatAll[playbackType]();
+                break;
+            case PlayerRepeat.NONE:
+                handleRepeatNone[playbackType]();
                 break;
             case PlayerRepeat.ONE:
                 handleRepeatOne[playbackType]();
@@ -440,6 +646,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
                 break;
         }
 
+        fillAutoPlayRecommendations();
         return setCurrentTime(0);
     }, [
         checkIsFirstTrack,
@@ -454,6 +661,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
         resetPlayers,
         setCurrentIndex,
         setCurrentTime,
+        fillAutoPlayRecommendations,
     ]);
 
     const handlePlayPause = useCallback(() => {
@@ -471,7 +679,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
     const handleSkipBackward = (seconds: number) => {
         const currentTime = isMpvPlayer
             ? usePlayerStore.getState().current.time
-            : currentPlayerRef.getCurrentTime();
+            : currentPlayerRef?.getCurrentTime?.() ?? 0;
 
         const evaluatedTime = currentTime - seconds;
         const newTime = evaluatedTime < 0 ? 0 : evaluatedTime;
@@ -482,14 +690,14 @@ export const useCenterControls = (args: { playersRef: any }) => {
             mpvPlayer!.seek(-seconds);
         } else {
             resetNextPlayer();
-            currentPlayerRef.seekTo(newTime, 'seconds');
+            currentPlayerRef?.seekTo?.(newTime, 'seconds');
         }
     };
 
     const handleSkipForward = (seconds: number) => {
         const currentTime = isMpvPlayer
             ? usePlayerStore.getState().current.time
-            : currentPlayerRef.getCurrentTime();
+            : currentPlayerRef?.getCurrentTime?.() ?? 0;
 
         if (isMpvPlayer) {
             const newTime = currentTime + seconds;
@@ -505,7 +713,7 @@ export const useCenterControls = (args: { playersRef: any }) => {
 
             resetNextPlayer();
             setCurrentTime(newTime, true);
-            currentPlayerRef.seekTo(newTime, 'seconds');
+            currentPlayerRef?.seekTo?.(newTime, 'seconds');
         }
     };
 
@@ -513,12 +721,12 @@ export const useCenterControls = (args: { playersRef: any }) => {
         if (isMpvPlayer) {
             mpvPlayer!.seekTo(e);
         } else {
-            currentPlayerRef.seekTo(e, 'seconds');
+            currentPlayerRef?.seekTo?.(e, 'seconds');
         }
     }, 100);
 
     const handleSeekSlider = useCallback(
-        (e: number | any) => {
+        (e: any | number) => {
             setCurrentTime(e, true);
             handleScrobbleFromSeek(e);
             debouncedSeek(e);
