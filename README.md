@@ -63,9 +63,9 @@ visualizer / visualizerColorMode / visualizerFreqScale / visualizerMode
 
 Screenshots:
 
-<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin1.png" width="40%"/>
-<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin2.png" width="40%"/>
-<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin3.png" width="40%"/>
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin1.png" width="80%"/>
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin2.png" width="80%"/>
+<img src="https://raw.githubusercontent.com/pbhLBOLBvZSH/Modshin/development/imgs/modshin3.png" width="80%"/>
 
 ---
 
