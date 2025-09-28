@@ -4,22 +4,41 @@
 
 This fork (Modshin) adds experimental features (all optional & toggleable) and uses manual release builds (auto-updates removed):
 
-### Playback & Queue Intelligence
-- Adaptive AutoPlay: maintains a trailing buffer of similar (unplayed) songs after the current track.
-  - Multi-stage recommendation pipeline:
-    1. Similar (song + album artist constraints)
-    2. Similar (drop album artist constraints)
-    3. Similar widen (count=100) for broader surface area
-    4. Genre-informed (placeholder – reuses similarity until genre API integration deepens)
-    5. Aggressive similar (max widened count)
-    6. Random fallback (one or two passes) to ensure it “never gives up”
-  - Dedupe against entire queue; only novel songs appended.
-  - Interval-based background fill plus triggers on next/previous/auto-next.
-  - Progressive logging: each stage prints raw count, sample IDs/names, adds & cumulative.
-  - Concurrency guarded; back-to-back calls won’t overlap.
-  - Settings for: enable, target trailing count, overfetch multiplier, interval seconds, toast toggles.
-  - Expanded fetch before aggressive stages (widen fetch=100) to reduce random fallback reliance.
-- Queue Indicator: Auto-added songs display a “radio” icon in the index column, including the currently playing row (icon coexists with play/pause state).
+> 📖 **Technical Documentation**: For detailed information about the AutoPlay recommendation engine architecture, see [`AUTOPLAY_ENGINE.md`](AUTOPLAY_ENGINE.md)
+
+### Advanced AutoPlay Recommendation Engine
+- **Multi-Stage Pipeline**: A weighted recommendation system that intelligently balances different music discovery strategies:
+  - **Stage 1: Similar with Artists** (35% weight) - Maintains musical coherence with artist preference awareness
+  - **Stage 2: Similar (Broader)** (25% weight) - Expands variety while preserving musical similarity  
+  - **Stage 3: Genre Match** (20% weight) - Genre-based exploration and discovery
+  - **Stage 4: Artist Radio** (15% weight) - Deep dive into current artists' catalogs (optional)
+  - **Stage 5: Random from Genres** (10% weight) - Serendipitous discovery within familiar territory
+  - **Stage 6: Random Fallback** (5% weight) - Last resort to ensure continuous playback
+
+- **Intelligent Quality Filtering**: Advanced filtering system for optimal recommendations:
+  - Duration constraints (min/max song length)
+  - Rating thresholds and play count requirements
+  - Recently played avoidance (configurable timeframe)
+  - Artist balancing to prevent over-representation
+  - Album diversity controls and explicit content filtering
+  - Complete track verification (avoids previews/samples)
+
+- **Configurable Weight System**: Fully customizable stage weights allow you to tune the "flavor" of recommendations:
+  - Proportional allocation based on stage weights
+  - Dynamic scaling when stages can't find enough songs
+  - Safety multiplier (up to 2x base allocation) for reliable queue filling
+
+- **Smart Queue Management**: 
+  - Maintains configurable trailing buffer of unplayed songs
+  - Deduplication against entire queue history
+  - Auto-added songs marked with "radio" icon indicators
+  - Concurrency protection prevents overlapping recommendation calls
+
+- **Performance & User Experience**:
+  - Interval-based background filling plus manual triggers
+  - Detailed console logging for diagnostics and tuning
+  - Toast notifications for additions/errors (independently toggleable)  
+  - Graceful degradation when recommendation sources fail
 
 ### Lyrics & Visual Experience
 - Customizable Lyric Animation Styles: none | scale | chars | karaoke (future extensibility).
@@ -32,34 +51,82 @@ This fork (Modshin) adds experimental features (all optional & toggleable) and u
 ### Visualizer & Legacy Retention
 - Legacy expanded visualizer retained (bar graph / gradient / modes) until upstream achieves parity.
 
-### Settings Integration
-All new options live under the dedicated Modshin section:
+### Comprehensive Settings Integration
+All new options are organized under the dedicated Modshin section with full configurability:
+
+#### AutoPlay Engine Settings
 ```
-autoPlay (boolean)
-autoPlayTargetCount (number)
-autoPlayOverfetch (number)
-autoPlayIntervalSeconds (number; 0 disables timer)
-autoPlayShowAddToast (boolean)
-autoPlayShowErrorToast (boolean)
-lyricAnimationStyle (string)
-lyricGlowStrength (0-1 float)
-visualizer / visualizerColorMode / visualizerFreqScale / visualizerMode
+autoPlay (boolean) - Master toggle for recommendation engine
+autoPlayTargetCount (number) - How many songs to keep ahead (default: 5)
+autoPlayOverfetch (number) - Multiplier for fetching extra songs (default: 3)
+autoPlayIntervalSeconds (number) - Background fill interval (0 = manual only)
+autoPlayRecommendationSampleSize (number) - Recent songs used for recommendations
+
+// Pipeline Stage Configuration
+autoPlayPipelineStages (array) - Full stage configuration with:
+  - enabled/disabled toggles for each stage
+  - customizable weights (0.0-1.0)
+  - execution order control
+  - per-stage parameters (fetch multipliers, seed strategies, etc.)
+
+// Quality Filtering Controls
+autoPlayMinDuration / autoPlayMaxDuration (seconds) - Song length constraints
+autoPlayMinRating / autoPlayMinPlayCount (number) - Quality thresholds
+autoPlayAvoidRecentlyPlayed (boolean) - Skip recently heard tracks
+autoPlayRecentlyPlayedHours (number) - Recency timeframe (default: 24)
+autoPlayAllowExplicit (boolean) - Handle explicit content
+autoPlayRequireCompleteTracks (boolean) - Avoid previews/samples
+autoPlayBalanceArtists (boolean) - Prevent artist over-representation
+autoPlayMaxSameArtist (number) - Max consecutive tracks per artist (default: 3)
+autoPlayAvoidDuplicateAlbums (boolean) - Album diversity control
+
+// User Experience
+autoPlayShowAddToast / autoPlayShowErrorToast (boolean) - Toast notifications
 ```
 
-#### Quick Usage
-1. Enable AutoPlay: toggle in Modshin Settings or the center controls icon.
-2. Adjust Target Count: set how many trailing auto-added songs you want (e.g. 5).
-3. Tune Overfetch: increase if recommendations frequently dedupe to 0 (default 3).
-4. Interval Seconds: set to 0 to disable periodic background attempts (relies only on track navigation triggers).
-5. Lyric Glow: increase `lyricGlowStrength` for stronger neon effects.
-6. Silence Toasts: disable either success or error toasts independently if they get noisy.
+#### Visual & Audio Enhancement Settings  
+```
+lyricAnimationStyle (string) - Animation options: none | scale | chars | karaoke
+lyricGlowStrength (0-1 float) - Neon glow intensity control
+visualizer / visualizerColorMode / visualizerFreqScale / visualizerMode - Legacy visualizer
+```
 
-#### Troubleshooting AutoPlay
-- Seeing “added 0” repeatedly: raise `autoPlayOverfetch` or widen target; ensure library has variety.
-- Want fewer randoms: increase target + keep interval > 0 so earlier similarity stages succeed more often.
-- Flooded logs: once stable, disable success toasts and ignore stage logs (purely diagnostic).
+#### Quick Start Guide
+1. **Enable AutoPlay**: Toggle in Modshin Settings or use the center controls icon
+2. **Configure Basic Settings**:
+   - Set target count (how many songs to keep ahead, default: 5)
+   - Adjust interval (0 = manual triggers only, >0 = background filling)
+   - Set overfetch multiplier if recommendations often dedupe to 0
+3. **Customize Recommendation Flavor**: 
+   - Adjust stage weights to prefer certain recommendation types
+   - Enable/disable specific stages (e.g., turn on Artist Radio for deeper artist exploration)
+   - Configure quality filters (duration, rating, recency constraints)
+4. **Fine-tune Experience**:
+   - Set artist balancing limits to control repetition
+   - Configure toast notifications for feedback
+   - Adjust lyric glow strength for visual enhancement
 
-> NOTE: Genre-aware stage currently uses the similarity endpoint while placeholder logic for direct genre-based retrieval is pending deeper per-server integration.
+
+### Advanced Configuration & Troubleshooting
+
+**Common Issues:**
+- **"Added 0" repeatedly**: Increase `autoPlayOverfetch`, check quality filter constraints, ensure library variety
+- **Too much randomness**: Increase weights for similarity stages, reduce random stage weights
+- **Artist over-representation**: Lower `autoPlayMaxSameArtist`, enable artist balancing
+- **Poor quality recommendations**: Tighten duration/rating filters, increase minimum play count
+
+**Performance Tuning:**
+- **Background vs. Manual**: Set interval to 0 for manual-only, or 30+ seconds for background filling
+- **Memory considerations**: Lower target count and overfetch if experiencing performance issues  
+- **Diagnostic logging**: Monitor console output to understand stage performance and tune accordingly
+
+**Customization Tips:**
+- **Genre focus**: Increase Genre Match stage weight, decrease random weights
+- **Artist exploration**: Enable Artist Radio stage, increase its weight
+- **Discovery balance**: Adjust Similar stages vs. Random stages based on preference
+- **Quality control**: Use rating/play count filters to maintain listening standards
+
+> **Technical Note**: The engine uses a weighted pipeline with graceful degradation. Each stage contributes proportionally, with dynamic scaling when sources are exhausted. See `AUTOPLAY_ENGINE.md` for detailed technical documentation.px" />
 
 Screenshots:
 
