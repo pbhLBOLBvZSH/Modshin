@@ -22,6 +22,9 @@
 
 /* Animation styles enabled when lyricAnimations setting is true */
 .container.with-animations .lyric-line {
+    /* Use contain for better performance isolation */
+    contain: layout style paint;
+    transform: translateZ(0);
     transform-origin: center;
     transition: opacity 0.45s ease, transform 0.6s cubic-bezier(.16,.8,.3,1);
     will-change: opacity, transform;
@@ -29,9 +32,16 @@
 
 .container.with-animations .lyric-line.active {
     filter: drop-shadow(0 0 0.35rem rgb(0 0 0 / 25%));
-    transform: scale(1.08);
+    transform: scale(1.08) translateZ(0);
+
+    /* Use box-shadow instead of filter for better performance when possible */
+
+    /* box-shadow: 0 0 0.35rem rgb(0 0 0 / 25%); */
 }
 
 .container.with-animations .lyric-line:not(.active) {
-    transform: scale(.92);
+    opacity: 0.7;
+    transform: scale(.92) translateZ(0);
+
+    /* Reduce repaints by using opacity instead of display changes */
 }

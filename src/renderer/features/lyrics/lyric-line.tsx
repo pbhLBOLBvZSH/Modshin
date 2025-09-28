@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ComponentPropsWithoutRef } from 'react';
+import { ComponentPropsWithoutRef, memo, useMemo } from 'react';
 
 import styles from './lyric-line.module.css';
 
@@ -13,7 +13,7 @@ interface LyricLineProps extends ComponentPropsWithoutRef<'div'> {
     perChar?: boolean; // enable per-character wrapping (used when lyricAnimations is on)
 }
 
-export const LyricLine = ({
+export const LyricLine = memo(({
     alignment,
     className,
     fontSize,
@@ -21,8 +21,28 @@ export const LyricLine = ({
     perChar = false,
     ...props
 }: LyricLineProps) => {
-    const lines = text.split('_BREAK_');
     const MAX_PER_CHAR = 160;
+    
+    // Memoize line processing to avoid unnecessary re-computations
+    const processedLines = useMemo(() => {
+        const lines = text.split('_BREAK_');
+        return lines.map((line, lineIndex) => {
+            const enableChars = perChar && line.length <= MAX_PER_CHAR;
+            
+            if (!enableChars) {
+                return { type: 'simple' as const, content: line, key: lineIndex };
+            }
+            
+            // Pre-process character spans for performance
+            const chars = Array.from(line).map((ch, idx) => ({
+                char: ch === ' ' ? '\u00A0' : ch,
+                index: idx,
+                key: `${lineIndex}-${idx}`
+            }));
+            
+            return { type: 'chars' as const, content: chars, key: lineIndex };
+        });
+    }, [text, perChar]);
 
     return (
         <Box
@@ -31,19 +51,22 @@ export const LyricLine = ({
             {...props}
         >
             <Stack gap={0}>
-                {lines.map((line, lineIndex) => {
-                    const enableChars = perChar && line.length <= MAX_PER_CHAR;
-                    if (!enableChars) return <span key={lineIndex}>{line}</span>;
-                    // Wrap each character to allow staggered animation; preserve spaces
+                {processedLines.map((lineData) => {
+                    if (lineData.type === 'simple') {
+                        return <span key={lineData.key}>{lineData.content as string}</span>;
+                    }
+                    
+                    // Render character-wrapped line
+                    const charContent = lineData.content as Array<{ char: string; index: number; key: string }>;
                     return (
-                        <span key={lineIndex} className={styles.lineWrapper}>
-                            {Array.from(line).map((ch, idx) => (
+                        <span key={lineData.key} className={styles.lineWrapper}>
+                            {charContent.map((charData) => (
                                 <span
-                                    key={idx}
+                                    key={charData.key}
                                     className={styles.char}
-                                    style={{ ['--char-index' as any]: idx }}
+                                    style={{ ['--char-index' as any]: charData.index }}
                                 >
-                                    {ch === ' ' ? '\u00A0' : ch}
+                                    {charData.char}
                                 </span>
                             ))}
                         </span>
@@ -52,4 +75,6 @@ export const LyricLine = ({
             </Stack>
         </Box>
     );
-};
+});
+
+LyricLine.displayName = 'LyricLine';

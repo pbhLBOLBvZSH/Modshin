@@ -1,5 +1,4 @@
 import { useHotkeySettings, usePlaybackType, useSettingsStore } from '/@/renderer/store/settings.store';
-import { useModshinSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { useHotkeys } from '@mantine/hooks';
 import { useQueryClient } from '@tanstack/react-query';
 import formatDuration from 'format-duration';
@@ -47,9 +46,6 @@ export const CenterControls = ({ playersRef }: CenterControlsProps) => {
     const repeat = useRepeatStatus();
     const shuffle = useShuffleStatus();
     const { bindings } = useHotkeySettings();
-    const modshin = useModshinSettings();
-    const { setSettings } = useSettingsStoreActions();
-
     const {
         handleNextTrack,
         handlePause,
@@ -244,26 +240,6 @@ export const CenterControls = ({ playersRef }: CenterControlsProps) => {
                         }
                         tooltip={{
                             label: t('player.playRandom', { postProcess: 'sentenceCase' }),
-                            openDelay: 0,
-                        }}
-                        variant="tertiary"
-                    />
-                    <PlayerButton
-                        icon={
-                            <Icon
-                                fill={modshin.autoPlay ? 'primary' : 'default'}
-                                icon="radio"
-                                size={buttonSize}
-                            />
-                        }
-                        isActive={!!modshin.autoPlay}
-                        onClick={() =>
-                            setSettings({
-                                modshin: { ...modshin, autoPlay: !modshin.autoPlay },
-                            })
-                        }
-                        tooltip={{
-                            label: modshin.autoPlay ? 'AutoPlay (on)' : 'AutoPlay (off)',
                             openDelay: 0,
                         }}
                         variant="tertiary"

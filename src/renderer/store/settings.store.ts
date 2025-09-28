@@ -8,6 +8,40 @@ import { immer } from 'zustand/middleware/immer';
 import { shallow } from 'zustand/shallow';
 import { createWithEqualityFn } from 'zustand/traditional';
 
+// AutoPlay Pipeline Configuration Types
+export enum AutoPlayStageType {
+    SIMILAR_FULL = 'similar-full', // Similar songs with artist constraints
+    SIMILAR_NO_ARTIST = 'similar-no-artist', // Similar songs without artist constraints
+    SIMILAR_WIDEN = 'similar-widen', // Similar songs with high count for variety
+    GENRE_BASED = 'genre-based', // Genre-informed recommendations
+    RANDOM_LIBRARY = 'random-library', // Random songs from library
+    RANDOM_GENRE = 'random-genre', // Random songs from current genres
+    ARTIST_RADIO = 'artist-radio', // More songs from current artists
+    ALBUM_RADIO = 'album-radio', // More songs from current albums
+}
+
+export interface AutoPlayStageParameters {
+    fetchCount?: number; // number of songs to fetch (overrides base calculation)
+    fetchMultiplier?: number; // multiplier for base fetch count
+    maxCount?: number; // maximum songs this stage can contribute
+    seedStrategy?: 'current' | 'recent' | 'random' | 'oldest'; // which songs to use as seeds
+    seedCount?: number; // how many seed songs to use
+    includeArtistConstraints?: boolean; // for similar-type stages
+    genreMatchStrength?: 'exact' | 'loose' | 'any'; // for genre-based stages
+    randomScope?: 'library' | 'recent-genres' | 'recent-artists'; // for random stages
+}
+
+export interface AutoPlayStageConfig {
+    id: string; // unique identifier for the stage
+    name: string; // display name
+    description: string; // description of what this stage does
+    enabled: boolean; // whether this stage is active
+    weight: number; // importance weight (0-1, affects song selection ratio)
+    order: number; // execution order (lower numbers run first)
+    type: AutoPlayStageType; // type of recommendation strategy
+    parameters: AutoPlayStageParameters; // type-specific configuration
+}
+
 import i18n from '/@/i18n/i18n';
 import { AppRoute } from '/@/renderer/router/routes';
 import { usePlayerStore } from '/@/renderer/store/player.store';
@@ -692,6 +726,131 @@ const initialState: SettingsState = {
         autoPlayIntervalSeconds: 15, // periodic background fill interval
         autoPlayShowAddToast: true, // show toast when songs added
         autoPlayShowErrorToast: true, // show toast on fetch error
+        autoPlayMaxStages: 6, // maximum recommendation stages per fill
+        autoPlayMaxPerStage: 60, // maximum songs to fetch per stage
+        autoPlayUseGenres: true, // use genre information for recommendations
+        autoPlayPreferSimilar: true, // prefer similar songs over random
+        autoPlayMinDuration: 0, // minimum song duration in seconds (0 = no limit)
+        autoPlayMaxDuration: 0, // maximum song duration in seconds (0 = no limit)
+        // Pipeline configuration defaults
+        autoPlayPipelineStages: [
+            {
+                id: 'similar-full',
+                name: 'Similar with Artists',
+                description: 'Find similar songs respecting artist preferences',
+                enabled: true,
+                weight: 0.35,
+                order: 1,
+                type: AutoPlayStageType.SIMILAR_FULL,
+                parameters: {
+                    fetchMultiplier: 1.0,
+                    maxCount: 8,
+                    seedStrategy: 'recent',
+                    seedCount: 2,
+                    includeArtistConstraints: true,
+                }
+            },
+            {
+                id: 'similar-no-artist',
+                name: 'Similar (Broader)',
+                description: 'Find similar songs without artist constraints',
+                enabled: true,
+                weight: 0.25,
+                order: 2,
+                type: AutoPlayStageType.SIMILAR_NO_ARTIST,
+                parameters: {
+                    fetchMultiplier: 1.5,
+                    maxCount: 6,
+                    seedStrategy: 'recent',
+                    seedCount: 1,
+                    includeArtistConstraints: false,
+                }
+            },
+            {
+                id: 'genre-based',
+                name: 'Genre Match',
+                description: 'Songs from similar genres',
+                enabled: true,
+                weight: 0.20,
+                order: 3,
+                type: AutoPlayStageType.GENRE_BASED,
+                parameters: {
+                    fetchMultiplier: 1.0,
+                    maxCount: 4,
+                    seedStrategy: 'recent',
+                    seedCount: 3,
+                    genreMatchStrength: 'loose',
+                }
+            },
+            {
+                id: 'artist-radio',
+                name: 'Artist Radio',
+                description: 'More songs from current artists',
+                enabled: false,
+                weight: 0.15,
+                order: 4,
+                type: AutoPlayStageType.ARTIST_RADIO,
+                parameters: {
+                    fetchMultiplier: 0.8,
+                    maxCount: 3,
+                    seedStrategy: 'current',
+                    seedCount: 1,
+                }
+            },
+            {
+                id: 'random-genre',
+                name: 'Random from Genres',
+                description: 'Random songs from current genres',
+                enabled: true,
+                weight: 0.10,
+                order: 5,
+                type: AutoPlayStageType.RANDOM_GENRE,
+                parameters: {
+                    fetchMultiplier: 2.0,
+                    maxCount: 2,
+                    randomScope: 'recent-genres',
+                }
+            },
+            {
+                id: 'random-fallback',
+                name: 'Random Fallback',
+                description: 'Random songs as last resort',
+                enabled: true,
+                weight: 0.05,
+                order: 6,
+                type: AutoPlayStageType.RANDOM_LIBRARY,
+                parameters: {
+                    fetchMultiplier: 3.0,
+                    maxCount: 5,
+                    randomScope: 'library',
+                }
+            }
+        ],
+        // Legacy priority system (deprecated but kept for migration)
+        autoPlayPriorities: ['similar-artist', 'same-genre', 'related-album', 'popular', 'random', 'fallback'],
+        autoPlayStageWeights: {
+            'similar-artist': 1.0,
+            'same-genre': 0.8,
+            'related-album': 0.9,
+            'popular': 0.6,
+            'random': 0.4,
+            'fallback': 0.2
+        },
+        // Quality filter defaults
+        autoPlayMinPlayCount: 0, // no minimum play count
+        autoPlayMinRating: 0, // no minimum rating
+        autoPlayAvoidRecentlyPlayed: true, // avoid recently played
+        autoPlayRecentlyPlayedHours: 24, // last 24 hours
+        // Advanced option defaults
+        autoPlayAllowExplicit: true, // allow explicit content
+        autoPlayRequireCompleteTracks: true, // prefer complete tracks
+        autoPlayBalanceArtists: true, // balance different artists
+        autoPlayMaxSameArtist: 3, // max 3 consecutive from same artist
+        autoPlayPreferHigherBitrate: false, // don't prioritize bitrate
+        autoPlayAvoidDuplicateAlbums: false, // allow multiple from same album
+        // Discovery setting defaults
+        autoPlayDiscoveryWeight: 0.3, // 30% discovery, 70% familiar
+        autoPlayRecommendationSampleSize: 5, // use last 5 songs for recommendations
         lyricAnimationStyle: 'scale',
         lyricGlowStrength: 0.8, // 0.0 - 1.0 user adjustable intensity multiplier
         steelseriesPort: 0,
@@ -891,10 +1050,145 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 } catch (e) {}
 
+                // Version 16 migration: introduce comprehensive AutoPlay configuration options
+                try {
+                    const st = persistedState as SettingsSlice;
+                    if (st.modshin) {
+                        const anyMod: any = st.modshin;
+                        // Priority system defaults
+                        if (anyMod.autoPlayPriorities === undefined) {
+                            anyMod.autoPlayPriorities = ['similar-artist', 'same-genre', 'related-album', 'popular', 'random', 'fallback'];
+                        }
+                        if (anyMod.autoPlayStageWeights === undefined) {
+                            anyMod.autoPlayStageWeights = {
+                                'similar-artist': 1.0,
+                                'same-genre': 0.8,
+                                'related-album': 0.9,
+                                'popular': 0.6,
+                                'random': 0.4,
+                                'fallback': 0.2
+                            };
+                        }
+                        // Quality filter defaults
+                        if (anyMod.autoPlayMinPlayCount === undefined) anyMod.autoPlayMinPlayCount = 0;
+                        if (anyMod.autoPlayMinRating === undefined) anyMod.autoPlayMinRating = 0;
+                        if (anyMod.autoPlayAvoidRecentlyPlayed === undefined) anyMod.autoPlayAvoidRecentlyPlayed = true;
+                        if (anyMod.autoPlayRecentlyPlayedHours === undefined) anyMod.autoPlayRecentlyPlayedHours = 24;
+                        // Advanced option defaults
+                        if (anyMod.autoPlayAllowExplicit === undefined) anyMod.autoPlayAllowExplicit = true;
+                        if (anyMod.autoPlayRequireCompleteTracks === undefined) anyMod.autoPlayRequireCompleteTracks = true;
+                        if (anyMod.autoPlayBalanceArtists === undefined) anyMod.autoPlayBalanceArtists = true;
+                        if (anyMod.autoPlayMaxSameArtist === undefined) anyMod.autoPlayMaxSameArtist = 3;
+                        if (anyMod.autoPlayPreferHigherBitrate === undefined) anyMod.autoPlayPreferHigherBitrate = false;
+                        if (anyMod.autoPlayAvoidDuplicateAlbums === undefined) anyMod.autoPlayAvoidDuplicateAlbums = false;
+                        // Discovery setting defaults
+                        if (anyMod.autoPlayDiscoveryWeight === undefined) anyMod.autoPlayDiscoveryWeight = 0.3;
+                        // Version 17 migration: introduce autoPlayRecommendationSampleSize (default 5)
+                        if (anyMod.autoPlayRecommendationSampleSize === undefined) anyMod.autoPlayRecommendationSampleSize = 5;
+                        
+                        // Version 18 migration: introduce configurable pipeline stages
+                        if (anyMod.autoPlayPipelineStages === undefined) {
+                            anyMod.autoPlayPipelineStages = [
+                                {
+                                    id: 'similar-full',
+                                    name: 'Similar with Artists',
+                                    description: 'Find similar songs respecting artist preferences',
+                                    enabled: true,
+                                    weight: 0.35,
+                                    order: 1,
+                                    type: 'similar-full' as any,
+                                    parameters: {
+                                        fetchMultiplier: 1.0,
+                                        maxCount: 8,
+                                        seedStrategy: 'recent' as any,
+                                        seedCount: 2,
+                                        includeArtistConstraints: true,
+                                    }
+                                },
+                                {
+                                    id: 'similar-no-artist',
+                                    name: 'Similar (Broader)',
+                                    description: 'Find similar songs without artist constraints',
+                                    enabled: true,
+                                    weight: 0.25,
+                                    order: 2,
+                                    type: 'similar-no-artist' as any,
+                                    parameters: {
+                                        fetchMultiplier: 1.5,
+                                        maxCount: 6,
+                                        seedStrategy: 'recent' as any,
+                                        seedCount: 1,
+                                        includeArtistConstraints: false,
+                                    }
+                                },
+                                {
+                                    id: 'genre-based',
+                                    name: 'Genre Match',
+                                    description: 'Songs from similar genres',
+                                    enabled: true,
+                                    weight: 0.20,
+                                    order: 3,
+                                    type: 'genre-based' as any,
+                                    parameters: {
+                                        fetchMultiplier: 1.0,
+                                        maxCount: 4,
+                                        seedStrategy: 'recent' as any,
+                                        seedCount: 3,
+                                        genreMatchStrength: 'loose' as any,
+                                    }
+                                },
+                                {
+                                    id: 'artist-radio',
+                                    name: 'Artist Radio',
+                                    description: 'More songs from current artists',
+                                    enabled: false,
+                                    weight: 0.15,
+                                    order: 4,
+                                    type: 'artist-radio' as any,
+                                    parameters: {
+                                        fetchMultiplier: 0.8,
+                                        maxCount: 3,
+                                        seedStrategy: 'current' as any,
+                                        seedCount: 1,
+                                    }
+                                },
+                                {
+                                    id: 'random-genre',
+                                    name: 'Random from Genres',
+                                    description: 'Random songs from current genres',
+                                    enabled: true,
+                                    weight: 0.10,
+                                    order: 5,
+                                    type: 'random-genre' as any,
+                                    parameters: {
+                                        fetchMultiplier: 2.0,
+                                        maxCount: 2,
+                                        randomScope: 'recent-genres' as any,
+                                    }
+                                },
+                                {
+                                    id: 'random-fallback',
+                                    name: 'Random Fallback',
+                                    description: 'Random songs as last resort',
+                                    enabled: true,
+                                    weight: 0.05,
+                                    order: 6,
+                                    type: 'random-library' as any,
+                                    parameters: {
+                                        fetchMultiplier: 3.0,
+                                        maxCount: 5,
+                                        randomScope: 'library' as any,
+                                    }
+                                }
+                            ];
+                        }
+                    }
+                } catch (e) {}
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 15,
+            version: 18,
         },
     ),
 );
@@ -950,6 +1244,31 @@ export interface ModshinSettings {
     autoPlayIntervalSeconds?: number; // periodic fill interval seconds
     autoPlayShowAddToast?: boolean; // show success toast
     autoPlayShowErrorToast?: boolean; // show error toast
+    autoPlayMaxStages?: number; // maximum recommendation stages per fill
+    autoPlayMaxPerStage?: number; // maximum songs to fetch per stage
+    autoPlayUseGenres?: boolean; // use genre information for recommendations
+    autoPlayPreferSimilar?: boolean; // prefer similar songs over random
+    autoPlayMinDuration?: number; // minimum song duration in seconds
+    autoPlayMaxDuration?: number; // maximum song duration in seconds
+    // Pipeline configuration system
+    autoPlayPipelineStages?: AutoPlayStageConfig[]; // configurable recommendation pipeline
+    autoPlayPriorities?: string[]; // ordered list of recommendation priorities (deprecated - use pipeline)
+    autoPlayStageWeights?: Record<string, number>; // weight multipliers per stage (deprecated - use pipeline)
+    // Quality filters
+    autoPlayMinPlayCount?: number; // minimum play count filter
+    autoPlayMinRating?: number; // minimum rating filter (0-5)
+    autoPlayAvoidRecentlyPlayed?: boolean; // avoid recently played tracks
+    autoPlayRecentlyPlayedHours?: number; // hours to consider "recently played"
+    // Advanced options
+    autoPlayAllowExplicit?: boolean; // allow explicit content
+    autoPlayRequireCompleteTracks?: boolean; // only add complete (non-preview) tracks
+    autoPlayBalanceArtists?: boolean; // try to balance different artists
+    autoPlayMaxSameArtist?: number; // max consecutive tracks from same artist
+    autoPlayPreferHigherBitrate?: boolean; // prefer higher quality audio
+    autoPlayAvoidDuplicateAlbums?: boolean; // avoid multiple tracks from same album
+    // Discovery settings
+    autoPlayDiscoveryWeight?: number; // 0-1, how much to favor new/undiscovered content
+    autoPlayRecommendationSampleSize?: number; // number of recent songs to use for recommendations (default 5)
     lyricAnimationStyle?: string; // none | scale | chars | karaoke
     lyricGlowStrength?: number; // 0-1 multiplier for glow intensity
     steelseriesPort?: number;

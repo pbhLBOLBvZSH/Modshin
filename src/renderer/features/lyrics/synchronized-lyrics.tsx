@@ -203,12 +203,30 @@ export const SynchronizedLyrics = ({
                     const baseGlowScale = 0.6 + 0.4 * normLen; // between 0.6 and 1.0
                     const maxGlowStrength = 1; // clamp
 
+                    // Performance optimization: reduce frequency of DOM updates
+                    let lastUpdateTime = 0;
+                    const UPDATE_THROTTLE = 16; // ~60fps max
+                    let previousProgressPct = -1;
+                    let animationFrameId: number | null = null;
+
                     const update = () => {
-                        if (timerEpoch.current !== nextEpoch) return;
+                        if (timerEpoch.current !== nextEpoch) {
+                            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                            return;
+                        }
+                        
                         const nowMs = performance.now();
                         const playheadMs = lineStart + (nowMs - start) + delayMsRef.current;
                         const rawPct = (playheadMs - lineStart) / durationMs;
                         const clamped = Math.min(1, Math.max(0, rawPct));
+                        
+                        // Throttle updates for performance
+                        if (nowMs - lastUpdateTime < UPDATE_THROTTLE) {
+                            if (clamped < 1) animationFrameId = requestAnimationFrame(update);
+                            return;
+                        }
+                        lastUpdateTime = nowMs;
+                        
                         // Ease out last 5% (reduce intensity ramp)
                         const easeOutZone = 0.95;
                         let eased = clamped;
@@ -218,11 +236,20 @@ export const SynchronizedLyrics = ({
                             const smooth = 3 * t * t - 2 * t * t * t;
                             eased = easeOutZone + (1 - smooth) * (1 - easeOutZone);
                         }
-                        const finalProgressPct = eased * 100;
+                        const finalProgressPct = Math.round(eased * 100 * 10) / 10; // Round to 1 decimal
 
+                        // Skip DOM updates if progress hasn't changed significantly
+                        if (Math.abs(finalProgressPct - previousProgressPct) < 0.5) {
+                            if (clamped < 1) animationFrameId = requestAnimationFrame(update);
+                            return;
+                        }
+                        previousProgressPct = finalProgressPct;
+
+                        // Batch DOM updates using CSS custom properties
                         if (animationStyle === 'karaoke') {
                             currentLyric.style.setProperty('--karaoke-progress', `${finalProgressPct}%`);
                         }
+                        
                         // Glow strength scaling (use cubic ease for brightness perception)
                         // Apply user-configured glow strength multiplier (default 0.8 if undefined)
                         const userGlow = (modshinSettings as any)?.lyricGlowStrength ?? 0.8;
@@ -230,9 +257,16 @@ export const SynchronizedLyrics = ({
                             maxGlowStrength,
                             baseGlowScale * Math.pow(eased, 0.85) * userGlow,
                         );
-                        currentLyric.style.setProperty('--glow-progress', `${finalProgressPct}%`);
-                        currentLyric.style.setProperty('--glow-factor', glowFactor.toString());
-                        if (clamped < 1) requestAnimationFrame(update);
+                        
+                        // Use requestAnimationFrame callback to batch style updates
+                        requestAnimationFrame(() => {
+                            if (timerEpoch.current === nextEpoch) {
+                                currentLyric.style.setProperty('--glow-progress', `${finalProgressPct}%`);
+                                currentLyric.style.setProperty('--glow-factor', glowFactor.toFixed(3));
+                            }
+                        });
+                        
+                        if (clamped < 1) animationFrameId = requestAnimationFrame(update);
                     };
                     requestAnimationFrame(update);
                 }

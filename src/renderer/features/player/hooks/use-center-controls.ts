@@ -226,10 +226,14 @@ export const useCenterControls = (args: { playersRef: any }) => {
             // Future: incorporate listening history for diversity.
             // Multi-stage broadening pipeline
             const maxStages = 6; // safety cap per invocation
-            const maxPerStage = Math.min(needed * overfetchMultiplier * 2, 60);
             const baseOverfetch = needed * overfetchMultiplier;
             // existingIdsBase removed (previously unused after refactor)
             let cumulativeAdded: any[] = [];
+            
+            // Get sample of recent songs for recommendations
+            const sampleSize = Math.max(1, modshin.autoPlayRecommendationSampleSize ?? 5);
+            const recentSongs = queueList.slice(Math.max(0, currentIndex - sampleSize + 1), currentIndex + 1);
+            const seedSongs = recentSongs.length > 0 ? recentSongs : [current];
             const pushSongs = (songs: any[]) => {
                 if (!songs.length) return;
                 usePlayerStore.getState().actions.addToQueue({
@@ -243,6 +247,9 @@ export const useCenterControls = (args: { playersRef: any }) => {
 
             type StageDef = {
                 name: string;
+                displayName?: string;
+                weight?: number;
+                maxCount?: number;
                 exec: () => Promise<any[]>;
             };
 
@@ -253,78 +260,242 @@ export const useCenterControls = (args: { playersRef: any }) => {
                 });
             };
 
-            // Stages
-            const stages: StageDef[] = [
-                {
-                    name: 'similar:full',
-                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: current.albumArtists?.map(a => a.id) || [], count: baseOverfetch })
-                },
-                {
-                    name: 'similar:drop-artists',
-                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: Math.min(baseOverfetch * 2, maxPerStage) })
-                },
-                {
-                    name: 'similar:widen-100',
-                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: 100 })
-                },
-                {
-                    name: 'genre:primary',
-                    exec: async () => {
-                        if (!currentGenres.length) return [];
-                        // Reuse getSimilarSongs with first genre influencing? If API doesn't support, fallback to random by genre via getSongList
-                        try {
-                            // Attempt similar again (may ignore genre) to keep interface uniform
-                            return makeSimilarCall({ songId: current.id, albumArtistIds: [], count: Math.min(baseOverfetch * 2, maxPerStage) });
-                        } catch { return []; }
-                    }
-                },
-                {
-                    name: 'similar:aggressive',
-                    exec: async () => makeSimilarCall({ songId: current.id, albumArtistIds: [], count: maxPerStage })
-                },
-                {
-                    name: 'random:fallback',
-                    exec: async () => {
-                        try {
-                            const randomRes: any = await api.controller.getRandomSongList({
-                                apiClientProps: { server },
-                                query: { count: maxPerStage },
-                            } as any);
-                            return randomRes?.items || randomRes?.songs || randomRes || [];
-                        } catch { return []; }
-                    }
-                },
-                {
-                    name: 'random:final',
-                    exec: async () => {
-                        try {
-                            const randomRes: any = await api.controller.getRandomSongList({
-                                apiClientProps: { server },
-                                query: { count: maxPerStage },
-                            } as any);
-                            return randomRes?.items || randomRes?.songs || randomRes || [];
-                        } catch { return []; }
-                    }
+            // Create configurable pipeline stages
+            const pipelineStages = modshin?.autoPlayPipelineStages || [];
+            const enabledStages = pipelineStages
+                .filter(stage => stage.enabled)
+                .sort((a, b) => a.order - b.order)
+                .slice(0, maxStages);
+
+            const getSeedSongs = (strategy: string, count: number) => {
+                switch (strategy) {
+                    case 'current':
+                        return [current];
+                    case 'recent':
+                        return seedSongs.slice(-Math.max(1, count));
+                    case 'random':
+                        const shuffled = [...seedSongs].sort(() => Math.random() - 0.5);
+                        return shuffled.slice(0, Math.max(1, count));
+                    case 'oldest':
+                        return seedSongs.slice(0, Math.max(1, count));
+                    default:
+                        return [current];
                 }
-            ];
+            };
+
+            const createStageExecutor = (stageConfig: any) => {
+                const params = stageConfig.parameters || {};
+                const fetchCount = params.fetchCount || Math.floor(baseOverfetch * (params.fetchMultiplier || 1.0));
+                const stageSeedSongs = getSeedSongs(params.seedStrategy || 'recent', params.seedCount || 1);
+
+                switch (stageConfig.type) {
+                    case 'similar-full':
+                        return async () => {
+                            const seedSong = stageSeedSongs[0] || current;
+                            return makeSimilarCall({
+                                songId: seedSong.id,
+                                albumArtistIds: params.includeArtistConstraints ? (seedSong.albumArtists?.map((a: any) => a.id) || []) : [],
+                                count: fetchCount
+                            });
+                        };
+
+                    case 'similar-no-artist':
+                        return async () => {
+                            const seedSong = stageSeedSongs[0] || current;
+                            return makeSimilarCall({
+                                songId: seedSong.id,
+                                albumArtistIds: [],
+                                count: fetchCount
+                            });
+                        };
+
+                    case 'similar-widen':
+                        return async () => {
+                            const seedSong = stageSeedSongs[0] || current;
+                            return makeSimilarCall({
+                                songId: seedSong.id,
+                                albumArtistIds: [],
+                                count: Math.max(100, fetchCount)
+                            });
+                        };
+
+                    case 'genre-based':
+                        return async () => {
+                            if (!currentGenres.length) return [];
+                            try {
+                                const results: any[] = [];
+                                for (const seedSong of stageSeedSongs) {
+                                    const similar = await makeSimilarCall({
+                                        songId: seedSong.id,
+                                        albumArtistIds: [],
+                                        count: Math.floor(fetchCount / stageSeedSongs.length)
+                                    });
+                                    results.push(...similar);
+                                }
+                                return results;
+                            } catch { return []; }
+                        };
+
+                    case 'artist-radio':
+                        return async () => {
+                            try {
+                                const artistIds = stageSeedSongs.flatMap((s: any) => s.albumArtists?.map((a: any) => a.id) || []);
+                                if (!artistIds.length) return [];
+                                
+                                // Use similar songs as proxy for artist radio
+                                const results: any[] = [];
+                                for (const seedSong of stageSeedSongs) {
+                                    const similar = await makeSimilarCall({
+                                        songId: seedSong.id,
+                                        albumArtistIds: seedSong.albumArtists?.map((a: any) => a.id) || [],
+                                        count: Math.floor(fetchCount / stageSeedSongs.length)
+                                    });
+                                    results.push(...similar);
+                                }
+                                return results;
+                            } catch { return []; }
+                        };
+
+                    case 'album-radio':
+                        return async () => {
+                            try {
+                                // Similar implementation but could be extended for album-specific logic
+                                const seedSong = stageSeedSongs[0] || current;
+                                return makeSimilarCall({
+                                    songId: seedSong.id,
+                                    albumArtistIds: seedSong.albumArtists?.map((a: any) => a.id) || [],
+                                    count: fetchCount
+                                });
+                            } catch { return []; }
+                        };
+
+                    case 'random-genre':
+                    case 'random-library':
+                    default:
+                        return async () => {
+                            try {
+                                const randomRes: any = await api.controller.getRandomSongList({
+                                    apiClientProps: { server },
+                                    query: { count: fetchCount },
+                                } as any);
+                                return randomRes?.items || randomRes?.songs || randomRes || [];
+                            } catch { return []; }
+                        };
+                }
+            };
+
+            const stages: StageDef[] = enabledStages.map(stageConfig => ({
+                name: stageConfig.id,
+                displayName: stageConfig.name,
+                weight: stageConfig.weight,
+                maxCount: stageConfig.parameters?.maxCount || Math.floor(needed * stageConfig.weight * 2),
+                exec: createStageExecutor(stageConfig)
+            }));
 
             const runStages = async () => {
                 for (let i = 0; i < stages.length && i < maxStages; i++) {
                     if (cumulativeAdded.length >= needed) break;
                     const stage = stages[i];
+                    const stageWeight = stage.weight || 1.0;
+                    const stageMaxCount = stage.maxCount || Math.floor(needed * stageWeight * 2);
+                    
+                    console.log(`[AutoPlay] Stage ${i+1}/${stages.length}: ${stage.displayName || stage.name} (weight: ${stageWeight}, max: ${stageMaxCount})`);
+                    
                     try {
                         const resStage: any = await stage.exec();
                         const rawList: any[] = (resStage?.items || resStage?.songs || resStage || []);
-                        console.log(`[AutoPlay] Stage ${stage.name} raw count`, rawList.length, 'sample', rawList.slice(0, 5).map(r => ({ id: r?.id, name: r?.name || r?.title })));
+                        console.log(`[AutoPlay] Stage ${stage.displayName || stage.name} raw count`, rawList.length, 'sample', rawList.slice(0, 5).map(r => ({ id: r?.id, name: r?.name || r?.title })));
+                        
+                        // Apply quality filters
                         const existingIds = new Set(queueList.map(q => q.id));
                         cumulativeAdded.forEach(s => existingIds.add(s.id));
-                        const filtered = rawList.filter(s => s && !existingIds.has(s.id));
+                        
+                        const filtered = rawList.filter(s => {
+                            if (!s || existingIds.has(s.id)) return false;
+                            
+                            // Duration filters
+                            const minDuration = modshin?.autoPlayMinDuration ?? 0;
+                            const maxDuration = modshin?.autoPlayMaxDuration ?? 0;
+                            if (minDuration > 0 && (s.duration || 0) < minDuration * 1000) return false;
+                            if (maxDuration > 0 && (s.duration || 0) > maxDuration * 1000) return false;
+                            
+                            // Rating filter
+                            const minRating = modshin?.autoPlayMinRating ?? 0;
+                            if (minRating > 0 && (s.userRating || s.rating || 0) < minRating) return false;
+                            
+                            // Play count filter
+                            const minPlayCount = modshin?.autoPlayMinPlayCount ?? 0;
+                            if (minPlayCount > 0 && (s.playCount || 0) < minPlayCount) return false;
+                            
+                            // Explicit content filter
+                            if (!modshin?.autoPlayAllowExplicit && s.comment?.toLowerCase().includes('explicit')) return false;
+                            
+                            // Complete tracks filter (avoid previews/samples)
+                            if (modshin?.autoPlayRequireCompleteTracks) {
+                                const title = (s.name || s.title || '').toLowerCase();
+                                if (title.includes('preview') || title.includes('sample') || title.includes('demo')) return false;
+                                // Also check duration - very short tracks might be previews
+                                if ((s.duration || 0) < 30000) return false; // less than 30 seconds
+                            }
+                            
+                            // Recently played avoidance
+                            if (modshin?.autoPlayAvoidRecentlyPlayed) {
+                                const recentHours = modshin?.autoPlayRecentlyPlayedHours ?? 24;
+                                const cutoffTime = new Date(Date.now() - recentHours * 60 * 60 * 1000);
+                                if (s.playDate && new Date(s.playDate) > cutoffTime) return false;
+                            }
+                            
+                            return true;
+                        });
                         const remaining = needed - cumulativeAdded.length;
-                        const slice = filtered.slice(0, remaining).map(s => ({ ...s, uniqueId: nanoid(), autoAdded: true }));
+                        const maxForThisStage = Math.min(stageMaxCount, remaining);
+                        
+                        // Apply artist balancing if enabled
+                        let finalFiltered = filtered;
+                        if (modshin?.autoPlayBalanceArtists) {
+                            const maxSameArtist = modshin?.autoPlayMaxSameArtist ?? 3;
+                            
+                            // Group by artist and limit consecutive tracks
+                            const artistCounts = new Map<string, number>();
+                            finalFiltered = filtered.filter(s => {
+                                const songArtistIds = (s as any).artists?.map((a: any) => a.id) || [(s as any).artistId];
+                                if (!songArtistIds.length) return true;
+                                
+                                // Check if any of the song's artists exceed the limit
+                                for (const artistId of songArtistIds) {
+                                    if (!artistId) continue;
+                                    const currentCount = artistCounts.get(artistId) || 0;
+                                    if (currentCount >= maxSameArtist) return false;
+                                }
+                                
+                                // If accepted, increment counts for all artists
+                                for (const artistId of songArtistIds) {
+                                    if (artistId) {
+                                        artistCounts.set(artistId, (artistCounts.get(artistId) || 0) + 1);
+                                    }
+                                }
+                                return true;
+                            });
+                        }
+                        
+                        // Apply album diversity if enabled
+                        if (modshin?.autoPlayAvoidDuplicateAlbums) {
+                            const recentAlbums = new Set(queueList.slice(Math.max(0, currentIndex - 10))
+                                .concat(cumulativeAdded)
+                                .map(s => (s as any).albumId || (s as any).album)
+                                .filter(Boolean));
+                            
+                            finalFiltered = finalFiltered.filter(s => {
+                                const albumId = (s as any).albumId || (s as any).album;
+                                return !albumId || !recentAlbums.has(albumId);
+                            });
+                        }
+                        
+                        const slice = finalFiltered.slice(0, maxForThisStage).map(s => ({ ...s, uniqueId: nanoid(), autoAdded: true }));
                         if (slice.length) {
                             cumulativeAdded = cumulativeAdded.concat(slice);
                             pushSongs(slice);
-                            console.log(`[AutoPlay] Stage ${stage.name} added`, slice.length, 'cumulative', cumulativeAdded.length);
+                            console.log(`[AutoPlay] Stage ${stage.displayName || stage.name} added`, slice.length, 'cumulative', cumulativeAdded.length);
                             if (modshin?.autoPlayShowAddToast !== false) {
                                 toast.success({
                                     id: `autoplay-added-${stage.name}`,
@@ -333,15 +504,15 @@ export const useCenterControls = (args: { playersRef: any }) => {
                                 });
                             }
                         } else {
-                            console.log(`[AutoPlay] Stage ${stage.name} added 0 (filtered duplicates or empty)`);
+                            console.log(`[AutoPlay] Stage ${stage.displayName || stage.name} added 0 (filtered duplicates or empty)`);
                         }
                     } catch (errStage) {
-                        console.log(`[AutoPlay] Stage ${stage.name} error`, errStage);
+                        console.log(`[AutoPlay] Stage ${stage.displayName || stage.name} error`, errStage);
                         if (modshin?.autoPlayShowErrorToast !== false) {
                             toast.error({
                                 id: `autoplay-error-${stage.name}`,
                                 title: 'AutoPlay Error',
-                                message: `Stage ${stage.name} failed`,
+                                message: `Stage ${stage.displayName || stage.name} failed`,
                             });
                         }
                     }

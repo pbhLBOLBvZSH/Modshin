@@ -18,6 +18,7 @@ import {
     useSettingsStore,
     useSettingsStoreActions,
     useWindowSettings,
+    useModshinSettings,
 } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Divider } from '/@/shared/components/divider/divider';
@@ -49,6 +50,7 @@ const Controls = ({ isPageHovered }: ControlsProps) => {
     const { setStore } = useFullScreenPlayerStoreActions();
     const { setSettings } = useSettingsStoreActions();
     const lyricConfig = useLyricsSettings();
+    const modshinSettings = useModshinSettings();
 
     const handleToggleFullScreenPlayer = () => {
         setStore({ expanded: !expanded });
@@ -344,6 +346,75 @@ const Controls = ({ isPageHovered }: ControlsProps) => {
                                     handleLyricsSettings('delayMs', Number(e.currentTarget.value))
                                 }
                                 step={10}
+                            />
+                        </Option.Control>
+                    </Option>
+                    <Divider my="sm" />
+                    <Option>
+                        <Option.Label>
+                            {t('setting.lyricAnimations', {
+                                postProcess: 'sentenceCase',
+                            })}
+                        </Option.Label>
+                        <Option.Control>
+                            <Select
+                                data={[
+                                    {
+                                        label: 'None',
+                                        value: 'none',
+                                    },
+                                    {
+                                        label: 'Scale',
+                                        value: 'scale',
+                                    },
+                                    {
+                                        label: 'Per Characters',
+                                        value: 'chars',
+                                    },
+                                    {
+                                        label: 'Karaoke Fill',
+                                        value: 'karaoke',
+                                    },
+                                ]}
+                                onChange={(value) => {
+                                    if (!value) return;
+                                    setSettings({
+                                        modshin: {
+                                            ...modshinSettings,
+                                            lyricAnimationStyle: value,
+                                        },
+                                    });
+                                }}
+                                value={modshinSettings.lyricAnimationStyle || 'scale'}
+                            />
+                        </Option.Control>
+                    </Option>
+                    <Option>
+                        <Option.Label>
+                            Lyric Glow Intensity
+                        </Option.Label>
+                        <Option.Control>
+                            <Slider
+                                defaultValue={Math.round((modshinSettings.lyricGlowStrength ?? 0.8) * 100)}
+                                label={(e) => `${e}%`}
+                                marks={[
+                                    { label: '0%', value: 0 },
+                                    { label: '50%', value: 50 },
+                                    { label: '100%', value: 100 },
+                                ]}
+                                max={100}
+                                min={0}
+                                onChangeEnd={(value) => {
+                                    if (typeof value !== 'number') return;
+                                    setSettings({
+                                        modshin: {
+                                            ...modshinSettings,
+                                            lyricGlowStrength: value / 100,
+                                        },
+                                    });
+                                }}
+                                step={1}
+                                w="100%"
                             />
                         </Option.Control>
                     </Option>
